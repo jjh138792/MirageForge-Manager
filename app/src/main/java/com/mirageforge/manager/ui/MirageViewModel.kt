@@ -17,7 +17,7 @@ import com.mirageforge.manager.domain.HostDeviceInfo
 import com.mirageforge.manager.domain.InstalledAppInfo
 import com.mirageforge.manager.domain.IpcStatus
 import com.mirageforge.manager.domain.RuntimeStatusEntry
-import com.mirageforge.manager.domain.SelfCheckResult
+import com.mirageforge.manager.domain.AuditReport
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -46,8 +46,8 @@ data class MirageUiState(
     val streamChannel: String = "IDLE",
     val includeNoise: Boolean = false,
     val logPkgFilter: String = "",
-    val selfCheck: SelfCheckResult? = null,
-    val isSelfChecking: Boolean = false,
+    val auditReport: AuditReport? = null,
+    val isAuditing: Boolean = false,
     val backupPreview: String = "",
     val hubLoading: Boolean = false,
     val hubOnline: Boolean = false,
@@ -212,7 +212,6 @@ class MirageViewModel(
             val flightDeferred = async {
                 repo.loadFlightData(
                     pkgFilter = _uiState.value.logPkgFilter,
-                    includeNoise = _uiState.value.includeNoise,
                     limit = 150
                 )
             }
@@ -272,14 +271,10 @@ class MirageViewModel(
 
     fun saveRoute(pkg: String, route: AppRoute) {
         viewModelScope.launch(crashGuard) {
-            val res = repo.saveRoute(pkg, route)
+            val autoRestart = _uiState.value.prefs.autoRestartOnSave
+            val res = repo.saveRoute(pkg, route, restart = autoRestart)
             if (res.isSuccess) {
-                if (_uiState.value.prefs.autoRestartOnSave) {
-                    repo.forceStopApp(pkg)
-                    emitToast("已保存并重启 $pkg")
-                } else {
-                    emitToast("已保存 $pkg 伪装配置")
-                }
+                emitToast(if (autoRestart) "已保存并重启 $pkg" else "已保存 $pkg 伪装配置")
                 refreshCoreState()
             } else {
                 emitToast("保存失败：${res.exceptionOrNull()?.message}")
@@ -289,11 +284,8 @@ class MirageViewModel(
 
     fun removeRoute(pkg: String) {
         viewModelScope.launch(crashGuard) {
-            val res = repo.removeRoute(pkg)
+            val res = repo.removeRoute(pkg, restart = _uiState.value.prefs.autoRestartOnSave)
             if (res.isSuccess) {
-                if (_uiState.value.prefs.autoRestartOnSave) {
-                    repo.forceStopApp(pkg)
-                }
                 emitToast("已恢复原生环境：$pkg")
                 refreshCoreState()
             } else {
@@ -416,7 +408,7 @@ class MirageViewModel(
 
     fun refreshRadar() {
         viewModelScope.launch(crashGuard) {
-            val res = repo.loadFlightData(_uiState.value.logPkgFilter, _uiState.value.includeNoise, 200)
+            val res = repo.loadFlightData(_uiState.value.logPkgFilter, 200)
             res.getOrNull()?.let { data ->
                 _uiState.update { it.copy(sessions = data.sessions, liveLogs = data.events) }
             }
@@ -443,9 +435,9 @@ class MirageViewModel(
         }
     }
 
-    fun captureHighValueProp(propKey: String, templateId: String, value: String) {
+    fun captureHighValueProp(pkg: String, propKey: String, value: String) {
         viewModelScope.launch(crashGuard) {
-            val res = repo.capturePropToTemplate(propKey, templateId, value)
+            val res = repo.capturePropToTemplate(pkg, propKey, value)
             if (res.isSuccess) {
                 emitToast("已将 $propKey 捕获入库")
                 refreshCoreState()
@@ -467,18 +459,22 @@ class MirageViewModel(
         }
     }
 
-    fun runSelfCheck() {
+    fun runRedTeamAudit(pkg: String) {
         viewModelScope.launch(crashGuard) {
-            _uiState.update { it.copy(isSelfChecking = true) }
-            val res = repo.runSelfCheck()
+            if (pkg.isBlank()) {
+                emitToast("请先选择需要体检的目标应用")
+                return@launch
+            }
+            _uiState.update { it.copy(isAuditing = true) }
+            val res = repo.runRedTeamAudit(pkg)
             _uiState.update { cur ->
                 cur.copy(
-                    isSelfChecking = false,
-                    selfCheck = res.getOrElse { cur.selfCheck }
+                    isAuditing = false,
+                    auditReport = res.getOrElse { cur.auditReport }
                 )
             }
             if (res.isFailure) {
-                emitToast("红队自检失败：${res.exceptionOrNull()?.message}")
+                emitToast("红队内核体检失败：${res.exceptionOrNull()?.message}")
             }
         }
     }

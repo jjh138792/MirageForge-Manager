@@ -416,22 +416,22 @@ private fun AppDetailEditorScreen(
     val palette = LocalMiragePalette.current
     var draft by remember(initialRoute) { mutableStateOf(initialRoute) }
     var fpsInput by remember(initialRoute) { mutableStateOf(if (initialRoute.refreshRate > 0) initialRoute.refreshRate.toString() else "") }
-    var rulesInput by remember(initialRoute) { mutableStateOf(initialRoute.processRules.joinToString(",")) }
+    var rulesInput by remember(initialRoute) { mutableStateOf(initialRoute.processRules) }
     var ovRam by remember(initialRoute) { mutableStateOf(initialRoute.overrides?.ramGb?.toString().orEmpty()) }
     var ovCores by remember(initialRoute) { mutableStateOf(initialRoute.overrides?.cpuCores?.toString().orEmpty()) }
     var ovProps by remember(initialRoute) { mutableStateOf(initialRoute.overrides?.customProps.orEmpty()) }
 
     val saveCurrent: () -> Unit = {
-        val parsedRules = rulesInput.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val cleanedRules = rulesInput.split(",", ";", "\n").map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
         val ramVal = ovRam.toIntOrNull()?.takeIf { it in 1..128 }
         val coresVal = ovCores.toIntOrNull()?.takeIf { it in 1..32 }
-        val propsVal = ovProps.trim().takeIf { it.isNotEmpty() }
-        val overrides = if (ramVal != null || coresVal != null || propsVal != null) {
+        val propsVal = ovProps.trim()
+        val overrides = if (ramVal != null || coresVal != null || propsVal.isNotEmpty()) {
             AppOverrides(ramGb = ramVal, cpuCores = coresVal, customProps = propsVal)
         } else {
             null
         }
-        onSave(draft.copy(processRules = parsedRules, overrides = overrides))
+        onSave(draft.copy(processRules = cleanedRules, overrides = overrides))
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -501,7 +501,7 @@ private fun AppDetailEditorScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "PID ${runtime.pid} · 进程 ${runtime.processName.ifBlank { app.pkg }} · 属性 ${runtime.propEff} (核验 ${runtime.propVerified}) · MountNS ${runtime.vfsMounted}/${runtime.vfsRequested}",
+                            text = "PID ${runtime.pid} · 属性 ${runtime.propEff} (核验 ${runtime.propVerified}, 插入 +${runtime.propInserted}) · MountNS ${runtime.vfsMounted}/${runtime.vfsRequested}",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
@@ -547,7 +547,7 @@ private fun AppDetailEditorScreen(
                                         build = true, propMode = "mount_ns", cowProp = false,
                                         cpu = true, gl = false, mem = true, vfsNodes = true,
                                         mountNs = true, hdrSpoof = false, probe = false, sdkSpoof = false,
-                                        processPolicy = "smart"
+                                        gpuMode = "safe", processScope = "smart"
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
@@ -558,7 +558,7 @@ private fun AppDetailEditorScreen(
                                         build = true, propMode = "cow", cowProp = true,
                                         cpu = true, gl = true, mem = true, vfsNodes = true,
                                         mountNs = false, hdrSpoof = true, refreshRate = 120,
-                                        probe = false, sdkSpoof = false, processPolicy = "smart"
+                                        probe = false, sdkSpoof = false, gpuMode = "safe", processScope = "smart"
                                     )
                                     fpsInput = "120"
                                 },
@@ -570,7 +570,7 @@ private fun AppDetailEditorScreen(
                                         build = true, propMode = "cow", cowProp = true,
                                         cpu = true, gl = true, mem = true, vfsNodes = true,
                                         mountNs = true, hdrSpoof = true, probe = false,
-                                        processPolicy = "all"
+                                        gpuMode = "full", processScope = "all"
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
@@ -606,7 +606,22 @@ private fun AppDetailEditorScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         PerAppSwitch("伪装系统属性", draft.build) { draft = draft.copy(build = it) }
                         PerAppSwitch("伪装CPU", draft.cpu) { draft = draft.copy(cpu = it) }
-                        PerAppSwitch("伪装GPU", draft.gl) { draft = draft.copy(gl = it) }
+                        PerAppSwitch("伪装GPU（OpenGL / Vulkan / OpenCL）", draft.gl) { draft = draft.copy(gl = it) }
+                        AnimatedVisibility(visible = draft.gl) {
+                            Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp)) {
+                                Text(
+                                    text = "GPU 伪装模式",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                                SegmentedOptionRow(
+                                    options = listOf("safe" to "安全兼容 (Safe)", "full" to "全量标识 (Full)"),
+                                    selectedKey = draft.gpuMode,
+                                    onSelect = { draft = draft.copy(gpuMode = it) }
+                                )
+                            }
+                        }
                         PerAppSwitch("伪装内存信息", draft.mem) { draft = draft.copy(mem = it) }
                         PerAppSwitch("伪装CPU/GPU文件节点", draft.vfsNodes) { draft = draft.copy(vfsNodes = it) }
                         PerAppSwitch("使用命名空间挂载方式伪装文件节点（实验性）", draft.mountNs) { draft = draft.copy(mountNs = it) }
@@ -648,10 +663,10 @@ private fun AppDetailEditorScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         SegmentedOptionRow(
                             options = listOf("smart" to "Smart", "main_only" to "仅主进程", "all" to "全进程", "custom" to "自定义"),
-                            selectedKey = draft.processPolicy,
-                            onSelect = { draft = draft.copy(processPolicy = it) }
+                            selectedKey = draft.processScope,
+                            onSelect = { draft = draft.copy(processScope = it) }
                         )
-                        AnimatedVisibility(visible = draft.processPolicy == "custom") {
+                        AnimatedVisibility(visible = draft.processScope == "custom") {
                             Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                 Text(
                                     text = "自定义子进程规则（逗号分隔）",

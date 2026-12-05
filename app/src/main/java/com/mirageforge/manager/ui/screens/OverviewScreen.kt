@@ -71,7 +71,7 @@ fun OverviewScreen(
         else -> "未连接"
     }
     val heroSubtitle = when {
-        ipc.daemonAlive -> "Rust 守护中枢在线 · PID ${ipc.daemonPid}"
+        ipc.daemonAlive -> "守护中枢在线 · PID ${ipc.daemonPid}${if (ipc.daemonVersion.isNotBlank()) " · v${ipc.daemonVersion}" else ""}"
         ipc.connected -> "CLI 透明降级 · 点击拉起 UDS 守护"
         else -> "需要 Root 权限（KernelSU / APatch / Magisk）"
     }

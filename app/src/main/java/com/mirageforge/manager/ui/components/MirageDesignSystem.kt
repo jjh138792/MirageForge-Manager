@@ -79,7 +79,7 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import com.mirageforge.manager.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.mirageforge.manager.ui.component.material.trackPressPosition
-import com.mirageforge.manager.domain.StageResult
+import com.mirageforge.manager.domain.FlightStageSummary
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 
 data class BottomTabItem(
@@ -904,18 +904,24 @@ fun SectionHeader(
 }
 
 @Composable
-fun PipelineSixCellBar(stages: List<StageResult>, modifier: Modifier = Modifier) {
+fun PipelineSixCellBar(stages: List<FlightStageSummary>, modifier: Modifier = Modifier) {
     val palette = LocalMiragePalette.current
-    val labels = listOf("1.配置", "2.属性", "3.VFS", "4.GOT", "5.Java", "6.收敛")
-    val byStage = stages.associateBy { it.stage }
+    val displayStages = if (stages.isNotEmpty()) stages.take(6) else listOf(
+        FlightStageSummary(phase = "1", label = "配置", status = "pending"),
+        FlightStageSummary(phase = "2", label = "属性", status = "pending"),
+        FlightStageSummary(phase = "3", label = "VFS", status = "pending"),
+        FlightStageSummary(phase = "4", label = "GPU", status = "pending"),
+        FlightStageSummary(phase = "5", label = "Java", status = "pending"),
+        FlightStageSummary(phase = "6", label = "收敛", status = "pending")
+    )
 
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        for (idx in 1..6) {
-            val st = byStage[idx]
-            val color = when (st?.status?.lowercase()) {
+        displayStages.forEach { st ->
+            val color = when (st.status.lowercase()) {
                 "ok", "pass" -> palette.emerald
                 "warn", "degraded" -> palette.amber
                 "err", "fail", "error" -> palette.crimson
+                "info" -> palette.accent
                 else -> palette.textMuted
             }
             Column(
@@ -928,7 +934,13 @@ fun PipelineSixCellBar(stages: List<StageResult>, modifier: Modifier = Modifier)
             ) {
                 Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(color))
                 Spacer(modifier = Modifier.height(3.dp))
-                Text(labels[idx - 1], color = color, fontSize = 9.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                Text(
+                    text = st.label.ifBlank { st.phase }.take(5),
+                    color = color,
+                    fontSize = 9.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 1
+                )
             }
         }
     }

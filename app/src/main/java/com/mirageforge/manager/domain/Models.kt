@@ -19,8 +19,10 @@ object MirageJson {
 data class AppOverrides(
     val ramGb: Int? = null,
     val cpuCores: Int? = null,
-    val customProps: String? = null
-)
+    val customProps: String = ""
+) {
+    fun isEmpty(): Boolean = ramGb == null && cpuCores == null && customProps.isBlank()
+}
 
 @Serializable
 data class DeviceTemplate(
@@ -47,9 +49,11 @@ data class DeviceTemplate(
     @SerialName("SDK_INT") val sdkInt: String = "",
     @SerialName("SECURITY_PATCH") val securityPatch: String = "",
     @SerialName("FINGERPRINT") val fingerprint: String = "",
+    // OpenGL ES
     @SerialName("GL_VENDOR") val glVendor: String = "",
     @SerialName("GL_RENDERER") val glRenderer: String = "",
     @SerialName("GL_VERSION") val glVersion: String = "",
+    // Vulkan
     @SerialName("VK_DEVICE_NAME") val vkDeviceName: String = "",
     @SerialName("VK_VENDOR_ID") val vkVendorId: String = "",
     @SerialName("VK_DEVICE_ID") val vkDeviceId: String = "",
@@ -57,6 +61,16 @@ data class DeviceTemplate(
     @SerialName("VK_DRIVER_VERSION") val vkDriverVersion: String = "",
     @SerialName("VK_DRIVER_NAME") val vkDriverName: String = "",
     @SerialName("VK_DRIVER_INFO") val vkDriverInfo: String = "",
+    // OpenCL 独立计算层（全空 / 0 即透传原生且不挂钩）
+    @SerialName("OCL_DEVICE_NAME") val oclDeviceName: String = "",
+    @SerialName("OCL_VENDOR") val oclVendor: String = "",
+    @SerialName("OCL_PLATFORM_NAME") val oclPlatformName: String = "",
+    @SerialName("OCL_VERSION") val oclVersion: String = "",
+    @SerialName("OCL_DRIVER_VERSION") val oclDriverVersion: String = "",
+    @SerialName("OCL_VENDOR_ID") val oclVendorId: String = "",
+    @SerialName("OCL_COMPUTE_UNITS") val oclComputeUnits: Int = 0,
+    @SerialName("OCL_MAX_CLOCK_MHZ") val oclMaxClockMhz: Int = 0,
+    // Refresh / CPU / Memory / Kernel / Custom
     @SerialName("MAX_REFRESH_RATE") val maxRefreshRate: Int = 120,
     @SerialName("CPU_HARDWARE") val cpuHardware: String = "",
     @SerialName("CPU_CORES") val cpuCores: Int = 8,
@@ -77,7 +91,9 @@ data class AppRoute(
     val tplId: String = "",
     val build: Boolean = true,
     val propMode: String = "cow", // "hook" | "cow" | "mount_ns"
+    val cowProp: Boolean = true,
     val gl: Boolean = true,
+    val gpuMode: String = "safe", // "safe" | "full"
     val vfs: Boolean = true,
     val cpu: Boolean = true,
     val mem: Boolean = true,
@@ -87,9 +103,8 @@ data class AppRoute(
     val hdrSpoof: Boolean = false,
     val refreshRate: Int = 0,
     val mountNs: Boolean = false,
-    val cowProp: Boolean = true,
-    val processPolicy: String = "smart", // "smart" | "main_only" | "all" | "custom"
-    val processRules: List<String> = emptyList(),
+    val processScope: String = "smart", // "smart" | "main_only" | "all" | "custom"
+    val processRules: String = "",
     val overrides: AppOverrides? = null
 )
 
@@ -100,33 +115,21 @@ data class AutoSpoofConfig(
     val build: Boolean = true,
     val propMode: String = "cow",
     val gl: Boolean = true,
+    val gpuMode: String = "safe",
     val cpu: Boolean = true,
     val mem: Boolean = true,
     val vfsNodes: Boolean = true,
     val mountNs: Boolean = false,
     val hdrSpoof: Boolean = false,
     val refreshRate: Int = 0,
-    val processPolicy: String = "smart",
+    val processScope: String = "smart",
     val excludePackages: List<String> = emptyList()
-)
-
-@Serializable
-data class StageResult(
-    val stage: Int = 0,
-    val name: String = "",
-    val status: String = "skip", // "ok" | "warn" | "err" | "skip" | "info"
-    val detail: String = "",
-    val errno: Int = 0,
-    val elapsedUs: Long = 0L
 )
 
 @Serializable
 data class RuntimeStatusEntry(
     val timestamp: Long = 0L,
     val pid: Int = 0,
-    val processName: String = "",
-    val sid: String = "",
-    val verdict: String = "",
     val propReq: String = "",
     val propEff: String = "",
     val propVerified: Int = 0,
@@ -135,65 +138,112 @@ data class RuntimeStatusEntry(
     val vfsRequested: Int = 0,
     val liveNodes: Int = 0,
     val zeroResidence: Boolean = false,
-    val elapsedUs: Long = 0L,
-    val blockers: List<String> = emptyList(),
-    val stages: List<StageResult> = emptyList(),
     val diag: String = ""
+)
+
+@Serializable
+data class FlightStageSummary(
+    val phase: String = "",
+    val label: String = "",
+    val status: String = "pending", // "ok" | "warn" | "err" | "info" | "pending"
+    val result: String = "",
+    val errno: Int = 0,
+    val dtMs: Int = 0,
+    val target: String = "",
+    val detail: String = ""
 )
 
 @Serializable
 data class FlightEvent(
     val ts: Long = 0L,
+    @SerialName("dt_ms") val dtMsSnake: Int = 0,
+    val dtMs: Int = 0,
     val sid: String = "",
-    val pkg: String = "",
-    val process: String = "",
     val pid: Int = 0,
-    val stage: Int = 0,
-    val status: String = "info",
+    val pkg: String = "",
+    val proc: String = "",
+    val phase: String = "",
+    val level: String = "info",
     val domain: String = "",
+    val action: String = "",
     val target: String = "",
-    val detail: String = "",
+    val result: String = "",
     val errno: Int = 0,
-    val elapsedUs: Long = 0L,
+    val detail: String = "",
+    val stack: String = "",
     val count: Int = 1,
-    val highValue: Boolean = false,
-    val noisy: Boolean = false,
-    val stack: String = ""
-)
+    val noise: Boolean = false,
+    val highValue: Boolean = false
+) {
+    val effectiveDtMs: Int get() = if (dtMs > 0) dtMs else dtMsSnake
+}
 
 @Serializable
 data class FlightSession(
     val sid: String = "",
     val pkg: String = "",
-    val process: String = "",
+    val proc: String = "",
     val pid: Int = 0,
-    val ts: Long = 0L,
-    val verdict: String = "",
-    val elapsedUs: Long = 0L,
+    val startedAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val totalMs: Int = 0,
     val zeroResidence: Boolean = false,
     val blockers: List<String> = emptyList(),
-    val stages: List<StageResult> = emptyList(),
-    val events: List<FlightEvent> = emptyList(),
-    val totalEvents: Int = 0,
-    val noisyFolded: Int = 0,
-    val highValueCount: Int = 0
+    val hasWarnings: Boolean = false,
+    val hasErrors: Boolean = false,
+    val stages: List<FlightStageSummary> = emptyList(),
+    val warnings: List<FlightEvent> = emptyList(),
+    val unmappedHigh: List<FlightEvent> = emptyList(),
+    val unmappedOther: List<FlightEvent> = emptyList(),
+    val noiseCount: Int = 0,
+    val runtimeEvents: List<FlightEvent> = emptyList()
 )
 
 @Serializable
-data class SelfCheckItem(
+data class AuditProcessEntry(
+    val pid: Int = 0,
+    val uid: Int = 0,
+    val proc: String = "",
+    val isMain: Boolean = false,
+    val isIsolated: Boolean = false,
+    val soMapsCount: Int = 0,
+    val anonPropCount: Int = 0,
+    val propVmaTotal: Int = 0,
+    val propVmaShared: Int = 0,
+    val propVmaPrivate: Int = 0,
+    val propDirtyKb: Int = 0,
+    val procMounts: Int = 0,
+    val sysMounts: Int = 0,
+    val propMounts: Int = 0
+)
+
+@Serializable
+data class AuditCheckItem(
     val id: String = "",
     val title: String = "",
-    val status: String = "pass", // "pass" | "warn" | "fail"
+    val status: String = "pass", // "pass" | "warn" | "fail" | "info"
+    val summary: String = "",
     val detail: String = ""
 )
 
 @Serializable
-data class SelfCheckResult(
-    val score: Int = 0,
-    val pass: Int = 0,
-    val warn: Int = 0,
-    val fail: Int = 0,
-    val checks: List<SelfCheckItem> = emptyList()
+data class AuditReport(
+    val pkg: String = "",
+    val timestamp: Long = 0L,
+    val configured: Boolean = false,
+    val tplId: String = "",
+    val propMode: String = "",
+    val gpuMode: String = "",
+    val mountNs: Boolean = false,
+    val processScope: String = "",
+    val probe: Boolean = false,
+    val running: Boolean = false,
+    val overall: String = "PASS", // "PASS" | "WARN" | "FAIL"
+    val processes: List<AuditProcessEntry> = emptyList(),
+    val hostLeakedMounts: Int = 0,
+    val stageDirResidue: Int = 0,
+    val checks: List<AuditCheckItem> = emptyList(),
+    val suggestions: List<String> = emptyList()
 )
 
 @Serializable
@@ -222,6 +272,8 @@ data class HostDeviceInfo(
 
 @Serializable
 data class StateSnapshot(
+    val version: String = "",
+    val versionCode: Int = 0,
     val templates: Map<String, DeviceTemplate> = emptyMap(),
     val appRoutes: Map<String, AppRoute> = emptyMap(),
     val autoSpoof: AutoSpoofConfig = AutoSpoofConfig(),
@@ -236,10 +288,11 @@ data class LogQueryResult(
 
 @Serializable
 data class RpcResponse(
+    val v: Int = 1,
     val id: Long = 0L,
     val ok: Boolean = false,
-    val result: JsonElement? = null,
-    val error: String? = null
+    val data: JsonElement? = null,
+    val err: String? = null
 )
 
 data class InstalledAppInfo(
@@ -262,5 +315,6 @@ data class IpcStatus(
     val rootServicePid: Int = 0,
     val daemonAlive: Boolean = false,
     val daemonPid: Int = 0,
+    val daemonVersion: String = "",
     val lastError: String? = null
 )

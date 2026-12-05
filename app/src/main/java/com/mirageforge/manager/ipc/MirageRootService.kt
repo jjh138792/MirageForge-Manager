@@ -1,7 +1,6 @@
 package com.mirageforge.manager.ipc
 
 import android.content.Intent
-import android.net.LocalSocket
 import android.os.IBinder
 import android.os.Process
 import android.os.RemoteCallbackList
@@ -16,15 +15,13 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Privileged root process service managed by libsu RootService (KernelSU / APatch / Magisk).
- * Serves IMirageBridge AIDL calls from the unprivileged UI process, talking directly to the
- * Rust daemon's UDS socket with transparent CLI fallback and live Flight Recorder streaming.
+ * Bridges IMirageBridge AIDL calls to official C++ MirageForge UDS RPC and mirageforge_cli.
  */
 class MirageRootService : RootService() {
 
     private val udsClient = UdsRpcClient()
     private val callbacks = RemoteCallbackList<IFlightLogCallback>()
     private val streamRunning = AtomicBoolean(false)
-    private val activeStreamSocket = AtomicReference<LocalSocket?>(null)
     private val activeStreamProcess = AtomicReference<java.lang.Process?>(null)
     private val streamThread = AtomicReference<Thread?>(null)
 
@@ -33,39 +30,38 @@ class MirageRootService : RootService() {
 
     companion object {
         private const val CLI_BIN = "/data/adb/modules/mirage_forge/bin/mirageforge_cli"
-        private const val CLI_FALLBACK_BIN = "/data/adb/mirage_forge/bin/mirageforge_cli"
     }
 
     private val binder = object : IMirageBridge.Stub() {
 
         override fun pingDaemon(): String {
             return try {
-                val res = udsClient.call("ping", "{}", timeoutMs = 2_000)
+                val res = udsClient.call("daemon.ping", "{}", timeoutMs = 1_500)
                 lastTransport = "AIDL_UDS"
                 res
             } catch (e: Throwable) {
                 lastTransport = "AIDL_CLI"
-                """{"id":0,"ok":false,"error":"${escapeJson(e.message ?: "UDS unreachable")}"}"""
+                """{"v":1,"id":0,"ok":false,"err":"${escapeJson(e.message ?: "UDS unreachable")}"}"""
             }
         }
 
         override fun getDaemonStatus(): String {
-            return runCliInternal(arrayOf("daemon", "status"), "")
+            return runCliInternal(arrayOf("daemon", "status", "--json"), "")
         }
 
         override fun rpcCall(method: String?, paramsJson: String?): String {
-            val safeMethod = method?.trim().orEmpty()
+            val safeOp = method?.trim().orEmpty()
             val safeParams = paramsJson?.trim().orEmpty().ifEmpty { "{}" }
-            if (safeMethod.isEmpty()) {
-                return """{"id":0,"ok":false,"error":"empty rpc method"}"""
+            if (safeOp.isEmpty()) {
+                return """{"v":1,"id":0,"ok":false,"err":"empty rpc op"}"""
             }
             return try {
-                val res = udsClient.call(safeMethod, safeParams)
+                val res = udsClient.call(safeOp, safeParams)
                 lastTransport = "AIDL_UDS"
                 res
             } catch (e: Throwable) {
                 lastTransport = "AIDL_CLI"
-                """{"id":0,"ok":false,"error":"UDS_FALLBACK:${escapeJson(e.message ?: "io error")}"}"""
+                """{"v":1,"id":0,"ok":false,"err":"UDS_FALLBACK:${escapeJson(e.message ?: "io error")}"}"""
             }
         }
 
@@ -75,23 +71,15 @@ class MirageRootService : RootService() {
         }
 
         override fun registerLogCallback(callback: IFlightLogCallback?) {
-            if (callback != null) {
-                callbacks.register(callback)
-            }
+            if (callback != null) callbacks.register(callback)
         }
 
         override fun unregisterLogCallback(callback: IFlightLogCallback?) {
-            if (callback != null) {
-                callbacks.unregister(callback)
-            }
+            if (callback != null) callbacks.unregister(callback)
         }
 
         override fun setLogStreamActive(active: Boolean, pkgFilter: String?, includeNoise: Boolean) {
-            if (active) {
-                startLogStream(pkgFilter.orEmpty(), includeNoise)
-            } else {
-                stopLogStream()
-            }
+            if (active) startLogStream(pkgFilter.orEmpty()) else stopLogStream()
         }
 
         override fun getServicePid(): Int = Process.myPid()
@@ -112,13 +100,7 @@ class MirageRootService : RootService() {
         super.onDestroy()
     }
 
-    private fun resolveCliPath(): String {
-        return when {
-            File(CLI_BIN).canExecute() -> CLI_BIN
-            File(CLI_FALLBACK_BIN).canExecute() -> CLI_FALLBACK_BIN
-            else -> CLI_BIN
-        }
-    }
+    private fun resolveCliPath(): String = if (File(CLI_BIN).canExecute()) CLI_BIN else CLI_BIN
 
     private fun runCliInternal(args: Array<String>, stdinData: String): String {
         val bin = resolveCliPath()
@@ -158,63 +140,35 @@ class MirageRootService : RootService() {
         }
     }
 
-    private fun startLogStream(pkgFilter: String, includeNoise: Boolean) {
+    private fun startLogStream(pkgFilter: String) {
         stopLogStream()
         streamRunning.set(true)
 
         val worker = Thread({
-            // Primary path: UDS logs.subscribe push stream
-            var usedUds = false
             try {
-                if (udsClient.isSocketReachable()) {
-                    usedUds = true
-                    lastTransport = "AIDL_UDS"
-                    broadcastState(true, "UDS_STREAM")
-                    udsClient.subscribeLogs(
-                        pkgFilter = pkgFilter,
-                        includeNoise = includeNoise,
-                        running = streamRunning,
-                        onSocketOpened = { sock -> activeStreamSocket.set(sock) },
-                        onEventJson = { jsonLine -> broadcastEvent(jsonLine) }
-                    )
+                lastTransport = if (udsClient.isSocketReachable()) "AIDL_UDS" else "AIDL_CLI"
+                broadcastState(true, "DAEMON_LOGS_FOLLOW")
+                val cmd = mutableListOf(resolveCliPath(), "daemon", "logs", "--follow", "--json", "--limit", "40")
+                if (pkgFilter.isNotBlank()) {
+                    cmd.add("--pkg")
+                    cmd.add(pkgFilter)
                 }
-            } catch (_: Throwable) {
-                // Fall through to CLI follow stream if still running
-            } finally {
-                activeStreamSocket.set(null)
-            }
-
-            // Fallback path: mirageforge_cli logs --follow --json
-            if (streamRunning.get() && !usedUds) {
-                try {
-                    lastTransport = "AIDL_CLI"
-                    broadcastState(true, "CLI_FOLLOW_STREAM")
-                    val cmd = mutableListOf(resolveCliPath(), "logs", "--follow", "--json")
-                    if (pkgFilter.isNotBlank()) {
-                        cmd.add("--pkg")
-                        cmd.add(pkgFilter)
-                    }
-                    if (includeNoise) {
-                        cmd.add("--include-noise")
-                    }
-                    val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
-                    activeStreamProcess.set(proc)
-                    BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
-                        while (streamRunning.get()) {
-                            val line = reader.readLine() ?: break
-                            val trimmed = line.trim()
-                            if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-                                broadcastEvent(trimmed)
-                            }
+                val proc = ProcessBuilder(cmd).redirectErrorStream(false).start()
+                activeStreamProcess.set(proc)
+                BufferedReader(InputStreamReader(proc.inputStream, StandardCharsets.UTF_8)).use { reader ->
+                    while (streamRunning.get()) {
+                        val line = reader.readLine() ?: break
+                        val trimmed = line.trim()
+                        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+                            broadcastEvent(trimmed)
                         }
                     }
-                } catch (e: Throwable) {
-                    broadcastState(false, e.message ?: "stream closed")
-                } finally {
-                    activeStreamProcess.getAndSet(null)?.destroyForcibly()
                 }
+            } catch (e: Throwable) {
+                broadcastState(false, e.message ?: "stream closed")
+            } finally {
+                activeStreamProcess.getAndSet(null)?.destroyForcibly()
             }
-
             streamRunning.set(false)
             broadcastState(false, "IDLE")
         }, "MirageFlightLogStream")
@@ -226,14 +180,7 @@ class MirageRootService : RootService() {
 
     private fun stopLogStream() {
         streamRunning.set(false)
-        try {
-            activeStreamSocket.getAndSet(null)?.close()
-        } catch (_: Throwable) {
-        }
-        try {
-            activeStreamProcess.getAndSet(null)?.destroyForcibly()
-        } catch (_: Throwable) {
-        }
+        try { activeStreamProcess.getAndSet(null)?.destroyForcibly() } catch (_: Throwable) {}
         streamThread.getAndSet(null)?.interrupt()
     }
 
@@ -241,10 +188,7 @@ class MirageRootService : RootService() {
         val count = callbacks.beginBroadcast()
         try {
             for (i in 0 until count) {
-                try {
-                    callbacks.getBroadcastItem(i).onFlightEvent(eventJson)
-                } catch (_: Throwable) {
-                }
+                try { callbacks.getBroadcastItem(i).onFlightEvent(eventJson) } catch (_: Throwable) {}
             }
         } finally {
             callbacks.finishBroadcast()
@@ -255,10 +199,7 @@ class MirageRootService : RootService() {
         val count = callbacks.beginBroadcast()
         try {
             for (i in 0 until count) {
-                try {
-                    callbacks.getBroadcastItem(i).onStreamStateChanged(streaming, detail)
-                } catch (_: Throwable) {
-                }
+                try { callbacks.getBroadcastItem(i).onStreamStateChanged(streaming, detail) } catch (_: Throwable) {}
             }
         } finally {
             callbacks.finishBroadcast()

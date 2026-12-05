@@ -184,12 +184,14 @@ class MirageIpcClient(private val appContext: Context) {
                 val pingRaw = b.pingDaemon()
                 var daemonAlive = false
                 var daemonPid = 0
+                var daemonVersion = ""
                 try {
                     val resp = MirageJson.codec.decodeFromString(RpcResponse.serializer(), pingRaw)
-                    if (resp.ok && resp.result != null) {
-                        val obj = resp.result.jsonObject
+                    if (resp.ok && resp.data != null) {
+                        val obj = resp.data.jsonObject
                         daemonAlive = true
                         daemonPid = obj["pid"]?.jsonPrimitive?.intOrNull ?: 0
+                        daemonVersion = obj["version"]?.jsonPrimitive?.content.orEmpty()
                     }
                 } catch (_: Throwable) {
                 }
@@ -209,6 +211,7 @@ class MirageIpcClient(private val appContext: Context) {
                     rootServicePid = servicePid,
                     daemonAlive = daemonAlive,
                     daemonPid = daemonPid,
+                    daemonVersion = daemonVersion,
                     lastError = null
                 )
                 _status.value = st
@@ -245,10 +248,10 @@ class MirageIpcClient(private val appContext: Context) {
                 val raw = b.rpcCall(method, paramsJson)
                 return@withContext MirageJson.codec.decodeFromString(RpcResponse.serializer(), raw)
             } catch (e: Throwable) {
-                return@withContext RpcResponse(ok = false, error = e.message ?: "AIDL rpc error")
+                return@withContext RpcResponse(ok = false, err = e.message ?: "AIDL rpc error")
             }
         }
-        RpcResponse(ok = false, error = "AIDL_NOT_CONNECTED")
+        RpcResponse(ok = false, err = "AIDL_NOT_CONNECTED")
     }
 
     suspend fun execCli(args: List<String>, stdinData: String = ""): String = withContext(Dispatchers.IO) {

@@ -6,9 +6,9 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.system.Os
-import java.io.File
-import kotlin.math.ceil
+import android.util.Base64
 import com.mirageforge.manager.domain.AppRoute
+import com.mirageforge.manager.domain.AuditReport
 import com.mirageforge.manager.domain.AutoSpoofConfig
 import com.mirageforge.manager.domain.DeviceTemplate
 import com.mirageforge.manager.domain.FlightEvent
@@ -18,7 +18,7 @@ import com.mirageforge.manager.domain.InstalledAppInfo
 import com.mirageforge.manager.domain.IpcStatus
 import com.mirageforge.manager.domain.LogQueryResult
 import com.mirageforge.manager.domain.MirageJson
-import com.mirageforge.manager.domain.SelfCheckResult
+import com.mirageforge.manager.domain.RuntimeStatusEntry
 import com.mirageforge.manager.domain.StateSnapshot
 import com.mirageforge.manager.ipc.MirageIpcClient
 import com.topjohnwu.superuser.Shell
@@ -29,18 +29,15 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
-import com.mirageforge.manager.domain.RuntimeStatusEntry
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
+import java.io.File
+import java.nio.charset.StandardCharsets
+import kotlin.math.ceil
 
-/**
- * Single source of truth for MirageForge state, templates, routes,
- * Flight Recorder sessions, Red-Team self-check, diagnostic bundles, and backup/restore.
- */
 class MirageRepository(
     private val appContext: Context,
     private val ipc: MirageIpcClient
@@ -57,21 +54,16 @@ class MirageRepository(
 
     suspend fun loadState(): Result<StateSnapshot> = withContext(Dispatchers.IO) {
         runCatching {
-            // Tier 1: Direct UDS RPC via AIDL RootService
-            val rpcResp = ipc.rpc("state.get", "{}")
-            if (rpcResp.ok && rpcResp.result != null) {
-                runCatching {
-                    return@runCatching json.decodeFromJsonElement(StateSnapshot.serializer(), rpcResp.result)
-                }
-            }
-            // Tier 2: CLI `state` command
             val rawCli = ipc.execCli(listOf("state")).trim()
             if (rawCli.startsWith("{") && !rawCli.contains("\"ok\":false")) {
-                runCatching {
-                    return@runCatching json.decodeFromString(StateSnapshot.serializer(), rawCli)
+                val parsed = runCatching {
+                    json.decodeFromString(StateSnapshot.serializer(), rawCli)
+                }.getOrNull()
+                if (parsed != null) {
+                    val liveRt = fetchLiveRuntimeStatus()
+                    return@runCatching if (liveRt != null) parsed.copy(runtimeStatus = liveRt) else parsed
                 }
             }
-            // Tier 3: Direct root disk read fallback (/data/adb/mirage_forge/*.json) so configs are NEVER missed
             val configText = readRootFile("/data/adb/mirage_forge/config.json")
             val autoSpoofText = readRootFile("/data/adb/mirage_forge/auto_spoof.json")
             val runtimeText = readRootFile("/data/adb/mirage_forge/runtime_status.json")
@@ -80,7 +72,7 @@ class MirageRepository(
                 val auto = autoSpoofText.takeIf { it.isNotBlank() }?.let {
                     runCatching { json.decodeFromString(AutoSpoofConfig.serializer(), it) }.getOrNull()
                 } ?: base.autoSpoof
-                val rt = runtimeText.takeIf { it.isNotBlank() }?.let {
+                val rt = fetchLiveRuntimeStatus() ?: runtimeText.takeIf { it.isNotBlank() }?.let {
                     runCatching {
                         json.decodeFromString(
                             MapSerializer(String.serializer(), RuntimeStatusEntry.serializer()),
@@ -96,10 +88,19 @@ class MirageRepository(
         }
     }
 
-    /**
-     * Reads device model, Android version, kernel version, SoC, CPU cores, RAM, and ABI
-     * directly using standard non-root Android APIs (zero Root / IPC needed!).
-     */
+    private suspend fun fetchLiveRuntimeStatus(): Map<String, RuntimeStatusEntry>? {
+        val resp = ipc.rpc("status.get", "{}")
+        if (resp.ok && resp.data != null) {
+            return runCatching {
+                json.decodeFromJsonElement(
+                    MapSerializer(String.serializer(), RuntimeStatusEntry.serializer()),
+                    resp.data
+                )
+            }.getOrNull()
+        }
+        return null
+    }
+
     fun loadLocalHostDeviceInfo(): HostDeviceInfo {
         val uname = runCatching { Os.uname() }.getOrNull()
         val kernelRelease = uname?.release?.trim().orEmpty().ifBlank {
@@ -147,9 +148,6 @@ class MirageRepository(
         )
     }
 
-    /**
-     * Only probes Root Manager & Zygisk implementation (the ONLY fields that actually need Root).
-     */
     suspend fun loadHostDeviceInfo(): Result<HostDeviceInfo> = withContext(Dispatchers.IO) {
         runCatching {
             val local = loadLocalHostDeviceInfo()
@@ -173,6 +171,226 @@ class MirageRepository(
                 zygiskVersion = parts.getOrNull(3).orEmpty().trim()
             )
         }
+    }
+
+    suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
+        val pm = appContext.packageManager
+        val pkgs = try {
+            pm.getInstalledPackages(PackageManager.GET_META_DATA)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        pkgs.mapNotNull { pi ->
+            val ai = pi.applicationInfo ?: return@mapNotNull null
+            val label = try {
+                pm.getApplicationLabel(ai).toString()
+            } catch (_: Throwable) {
+                pi.packageName
+            }
+            val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            InstalledAppInfo(
+                pkg = pi.packageName,
+                label = label,
+                isSystem = isSys,
+                versionName = pi.versionName.orEmpty()
+            )
+        }.sortedWith(compareBy<InstalledAppInfo> { it.isSystem }.thenBy { it.label.lowercase() })
+    }
+
+    suspend fun saveRoute(pkg: String, route: AppRoute, restart: Boolean = false): Result<Unit> = runCatching {
+        val normalized = route.copy(
+            cowProp = route.build && route.propMode == "cow",
+            vfs = route.cpu || route.mem || route.vfsNodes
+        )
+        val args = mutableListOf(
+            "route", "set", pkg, normalized.tplId,
+            "--build", if (normalized.build) "1" else "0",
+            "--prop-mode", normalized.propMode,
+            "--cow-prop", if (normalized.cowProp) "1" else "0",
+            "--gl", if (normalized.gl) "1" else "0",
+            "--gpu-mode", normalized.gpuMode,
+            "--cpu", if (normalized.cpu) "1" else "0",
+            "--mem", if (normalized.mem) "1" else "0",
+            "--vfs-nodes", if (normalized.vfsNodes) "1" else "0",
+            "--mount-ns", if (normalized.mountNs) "1" else "0",
+            "--hdr", if (normalized.hdrSpoof) "1" else "0",
+            "--probe", if (normalized.probe) "1" else "0",
+            "--sdk", if (normalized.sdkSpoof) "1" else "0",
+            "--fps", normalized.refreshRate.toString(),
+            "--process-scope", normalized.processScope
+        )
+        if (normalized.processRules.isNotBlank()) {
+            args.add("--process-rules-b64")
+            args.add(toBase64Url(normalized.processRules))
+        }
+        val ov = normalized.overrides
+        if (ov != null && !ov.isEmpty()) {
+            ov.ramGb?.let {
+                args.add("--ram-override")
+                args.add(it.toString())
+            }
+            ov.cpuCores?.let {
+                args.add("--cores-override")
+                args.add(it.toString())
+            }
+            if (ov.customProps.isNotBlank()) {
+                args.add("--custom-props-b64")
+                args.add(toBase64Url(ov.customProps))
+            }
+        }
+        if (restart) args.add("--restart")
+        val raw = ipc.execCli(args)
+        ensureCliOk(raw)
+    }
+
+    suspend fun removeRoute(pkg: String, restart: Boolean = false): Result<Unit> = runCatching {
+        val args = mutableListOf("route", "remove", pkg)
+        if (restart) args.add("--restart")
+        val raw = ipc.execCli(args)
+        ensureCliOk(raw)
+    }
+
+    suspend fun forceStopApp(pkg: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safe = pkg.replace("'", "")
+            val res = Shell.cmd("am force-stop '$safe'").exec()
+            if (!res.isSuccess) {
+                throw IllegalStateException(res.err.joinToString("\n").ifBlank { "force-stop 失败" })
+            }
+        }
+    }
+
+    suspend fun saveTemplate(template: DeviceTemplate): Result<Unit> = runCatching {
+        val body = json.encodeToString(DeviceTemplate.serializer(), template)
+        val raw = ipc.execCli(listOf("template", "set-stdin"), stdinData = body)
+        ensureCliOk(raw)
+    }
+
+    suspend fun deleteTemplate(templateId: String): Result<Unit> = runCatching {
+        val raw = ipc.execCli(listOf("template", "delete", templateId))
+        ensureCliOk(raw)
+    }
+
+    suspend fun cloneHostAsTemplate(): Result<DeviceTemplate> = runCatching {
+        val raw = ipc.execCli(listOf("clone-device"))
+        json.decodeFromString(DeviceTemplate.serializer(), raw)
+    }
+
+    suspend fun parseBuildProp(propText: String): Result<DeviceTemplate> = runCatching {
+        val raw = ipc.execCli(listOf("parse-prop", "-"), stdinData = propText)
+        json.decodeFromString(DeviceTemplate.serializer(), raw)
+    }
+
+    suspend fun saveAutoSpoof(config: AutoSpoofConfig): Result<Unit> = runCatching {
+        val body = json.encodeToString(AutoSpoofConfig.serializer(), config)
+        val raw = ipc.execCli(listOf("auto-spoof", "set-stdin"), stdinData = body)
+        ensureCliOk(raw)
+    }
+
+    suspend fun loadFlightData(
+        pkgFilter: String = "",
+        limit: Int = 150
+    ): Result<LogQueryResult> = runCatching {
+        val sessionArgs = mutableListOf("probe", "sessions", "--json", "--limit", "30")
+        if (pkgFilter.isNotBlank()) {
+            sessionArgs.add("--pkg")
+            sessionArgs.add(pkgFilter)
+        }
+        val rawSessions = ipc.execCli(sessionArgs)
+        val sessions = runCatching {
+            json.decodeFromString(ListSerializer(FlightSession.serializer()), rawSessions)
+        }.getOrDefault(emptyList())
+
+        val params = buildJsonObject {
+            put("pkg", pkgFilter)
+            put("sid", "")
+            put("limit", limit)
+        }.toString()
+        val rpcResp = ipc.rpc("log.query", params)
+        val events = if (rpcResp.ok && rpcResp.data != null) {
+            runCatching {
+                json.decodeFromJsonElement(ListSerializer(FlightEvent.serializer()), rpcResp.data)
+            }.getOrDefault(emptyList())
+        } else {
+            val logArgs = mutableListOf("daemon", "logs", "--json", "--limit", limit.toString())
+            if (pkgFilter.isNotBlank()) {
+                logArgs.add("--pkg")
+                logArgs.add(pkgFilter)
+            }
+            val rawLogs = ipc.execCli(logArgs)
+            runCatching {
+                json.decodeFromString(ListSerializer(FlightEvent.serializer()), rawLogs)
+            }.getOrDefault(emptyList())
+        }
+        LogQueryResult(sessions = sessions, events = events)
+    }
+
+    suspend fun clearFlightLogs(): Result<Unit> = runCatching {
+        val rpcResp = ipc.rpc("log.clear", "{}")
+        if (!rpcResp.ok) {
+            ipc.execCli(listOf("daemon", "clear-logs"))
+        }
+        ipc.execCli(listOf("probe", "clear"))
+    }
+
+    suspend fun capturePropToTemplate(pkg: String, propKey: String, value: String): Result<Unit> = runCatching {
+        val raw = ipc.execCli(listOf("probe", "capture", pkg, propKey, value))
+        ensureCliOk(raw)
+    }
+
+    suspend fun exportDiagnosticBundle(): Result<String> = runCatching {
+        val outPath = "/sdcard/Download/MirageForge_Diag_${System.currentTimeMillis()}.json"
+        val raw = ipc.execCli(listOf("probe", "bundle", outPath))
+        ensureCliOk(raw)
+        outPath
+    }
+
+    suspend fun runRedTeamAudit(pkg: String): Result<AuditReport> = runCatching {
+        val params = buildJsonObject { put("pkg", pkg) }.toString()
+        val rpcResp = ipc.rpc("audit.process", params)
+        if (rpcResp.ok && rpcResp.data != null) {
+            return@runCatching json.decodeFromJsonElement(AuditReport.serializer(), rpcResp.data)
+        }
+        val raw = ipc.execCli(listOf("audit", pkg, "--json"))
+        json.decodeFromString(AuditReport.serializer(), raw)
+    }
+
+    suspend fun exportBackupJson(): Result<String> = runCatching {
+        ipc.execCli(listOf("backup", "export"))
+    }
+
+    suspend fun restoreBackupJson(backupJson: String, mode: String = "merge"): Result<Unit> = runCatching {
+        val raw = ipc.execCli(listOf("backup", "import", "--mode", mode), stdinData = backupJson)
+        ensureCliOk(raw)
+    }
+
+    suspend fun reloadDaemonConfig(): Result<Unit> = runCatching {
+        val rpcResp = ipc.rpc("config.reload", "{}")
+        if (rpcResp.ok) return@runCatching
+        val raw = ipc.execCli(listOf("daemon", "reload"))
+        ensureCliOk(raw)
+    }
+
+    suspend fun startDaemon(): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = Shell.cmd(
+                "nohup /data/adb/modules/mirage_forge/bin/mirageforge_cli daemon start >/dev/null 2>&1 &"
+            ).exec()
+            if (!res.isSuccess) {
+                throw IllegalStateException("拉起守护进程失败")
+            }
+        }
+    }
+
+    suspend fun setLogStreamActive(active: Boolean, pkgFilter: String = "", includeNoise: Boolean = false) {
+        ipc.setLogStreamActive(active, pkgFilter, includeNoise)
+    }
+
+    private fun toBase64Url(text: String): String {
+        return Base64.encodeToString(
+            text.toByteArray(StandardCharsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
     }
 
     private fun readRootFile(path: String): String {
@@ -204,230 +422,6 @@ class MirageRepository(
         }.getOrDefault("")
     }
 
-    suspend fun loadInstalledApps(): List<InstalledAppInfo> = withContext(Dispatchers.IO) {
-        val pm = appContext.packageManager
-        val pkgs = try {
-            pm.getInstalledPackages(PackageManager.GET_META_DATA)
-        } catch (_: Throwable) {
-            emptyList()
-        }
-        pkgs.mapNotNull { pi ->
-            val ai = pi.applicationInfo ?: return@mapNotNull null
-            val label = try {
-                pm.getApplicationLabel(ai).toString()
-            } catch (_: Throwable) {
-                pi.packageName
-            }
-            val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            InstalledAppInfo(
-                pkg = pi.packageName,
-                label = label,
-                isSystem = isSys,
-                versionName = pi.versionName.orEmpty()
-            )
-        }.sortedWith(compareBy<InstalledAppInfo> { it.isSystem }.thenBy { it.label.lowercase() })
-    }
-
-    suspend fun saveRoute(pkg: String, route: AppRoute): Result<Unit> = runCatching {
-        val normalized = route.copy(
-            cowProp = route.build && route.propMode == "cow",
-            vfs = route.cpu || route.mem || route.vfsNodes
-        )
-        val params = buildJsonObject {
-            put("pkg", pkg)
-            put("route", json.encodeToJsonElement(AppRoute.serializer(), normalized))
-        }.toString()
-        val rpcResp = ipc.rpc("route.set", params)
-        if (rpcResp.ok) return@runCatching
-
-        val args = mutableListOf(
-            "route", "set", pkg, normalized.tplId,
-            "--build", if (normalized.build) "1" else "0",
-            "--prop-mode", normalized.propMode,
-            "--cow-prop", if (normalized.cowProp) "1" else "0",
-            "--gl", if (normalized.gl) "1" else "0",
-            "--cpu", if (normalized.cpu) "1" else "0",
-            "--mem", if (normalized.mem) "1" else "0",
-            "--vfs-nodes", if (normalized.vfsNodes) "1" else "0",
-            "--mount-ns", if (normalized.mountNs) "1" else "0",
-            "--hdr", if (normalized.hdrSpoof) "1" else "0",
-            "--probe", if (normalized.probe) "1" else "0",
-            "--sdk", if (normalized.sdkSpoof) "1" else "0",
-            "--fps", normalized.refreshRate.toString(),
-            "--process-policy", normalized.processPolicy
-        )
-        if (normalized.processRules.isNotEmpty()) {
-            args.add("--process-rules")
-            args.add(normalized.processRules.joinToString(","))
-        }
-        val raw = ipc.execCli(args)
-        ensureCliOk(raw)
-    }
-
-    suspend fun removeRoute(pkg: String): Result<Unit> = runCatching {
-        val params = buildJsonObject { put("pkg", pkg) }.toString()
-        val rpcResp = ipc.rpc("route.remove", params)
-        if (rpcResp.ok) return@runCatching
-
-        val raw = ipc.execCli(listOf("route", "remove", pkg))
-        ensureCliOk(raw)
-    }
-
-    suspend fun forceStopApp(pkg: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val safe = pkg.replace("'", "")
-            val res = Shell.cmd("am force-stop '$safe'").exec()
-            if (!res.isSuccess) {
-                throw IllegalStateException(res.err.joinToString("\n").ifBlank { "force-stop 失败" })
-            }
-        }
-    }
-
-    suspend fun saveTemplate(template: DeviceTemplate): Result<Unit> = runCatching {
-        val params = buildJsonObject {
-            put("template", json.encodeToJsonElement(DeviceTemplate.serializer(), template))
-        }.toString()
-        val rpcResp = ipc.rpc("template.set", params)
-        if (rpcResp.ok) return@runCatching
-
-        val body = json.encodeToString(DeviceTemplate.serializer(), template)
-        val raw = ipc.execCli(listOf("template", "set-stdin"), stdinData = body)
-        ensureCliOk(raw)
-    }
-
-    suspend fun deleteTemplate(templateId: String): Result<Unit> = runCatching {
-        val params = buildJsonObject { put("id", templateId) }.toString()
-        val rpcResp = ipc.rpc("template.delete", params)
-        if (rpcResp.ok) return@runCatching
-
-        val raw = ipc.execCli(listOf("template", "delete", templateId))
-        ensureCliOk(raw)
-    }
-
-    suspend fun cloneHostAsTemplate(): Result<DeviceTemplate> = runCatching {
-        val raw = ipc.execCli(listOf("clone-host"))
-        json.decodeFromString(DeviceTemplate.serializer(), raw)
-    }
-
-    suspend fun parseBuildProp(propText: String): Result<DeviceTemplate> = runCatching {
-        val raw = ipc.execCli(listOf("parse-prop", "-"), stdinData = propText)
-        json.decodeFromString(DeviceTemplate.serializer(), raw)
-    }
-
-    suspend fun saveAutoSpoof(config: AutoSpoofConfig): Result<Unit> = runCatching {
-        val params = buildJsonObject {
-            put("autoSpoof", json.encodeToJsonElement(AutoSpoofConfig.serializer(), config))
-        }.toString()
-        val rpcResp = ipc.rpc("auto_spoof.set", params)
-        if (rpcResp.ok) return@runCatching
-
-        val body = json.encodeToString(AutoSpoofConfig.serializer(), config)
-        val raw = ipc.execCli(listOf("auto-spoof", "set-stdin"), stdinData = body)
-        ensureCliOk(raw)
-    }
-
-    suspend fun loadFlightData(
-        pkgFilter: String = "",
-        includeNoise: Boolean = false,
-        limit: Int = 150
-    ): Result<LogQueryResult> = runCatching {
-        val params = buildJsonObject {
-            if (pkgFilter.isNotBlank()) put("pkg", pkgFilter)
-            put("includeNoise", includeNoise)
-            put("limit", limit)
-        }.toString()
-        val rpcResp = ipc.rpc("log.query", params)
-        if (rpcResp.ok && rpcResp.result != null) {
-            return@runCatching json.decodeFromJsonElement(LogQueryResult.serializer(), rpcResp.result)
-        }
-        val sessionArgs = mutableListOf("probe", "sessions")
-        if (pkgFilter.isNotBlank()) {
-            sessionArgs.add("--pkg")
-            sessionArgs.add(pkgFilter)
-        }
-        if (includeNoise) sessionArgs.add("--include-noise")
-        val rawSessions = ipc.execCli(sessionArgs)
-        val sessions = runCatching {
-            json.decodeFromString(ListSerializer(FlightSession.serializer()), rawSessions)
-        }.getOrDefault(emptyList())
-
-        val logArgs = mutableListOf("logs", "--json", "--limit", limit.toString())
-        if (pkgFilter.isNotBlank()) {
-            logArgs.add("--pkg")
-            logArgs.add(pkgFilter)
-        }
-        if (includeNoise) logArgs.add("--include-noise")
-        val rawLogs = ipc.execCli(logArgs)
-        val events = rawLogs.lineSequence()
-            .map { it.trim() }
-            .filter { it.startsWith("{") && it.endsWith("}") }
-            .mapNotNull { line ->
-                runCatching { json.decodeFromString(FlightEvent.serializer(), line) }.getOrNull()
-            }
-            .toList()
-        LogQueryResult(sessions = sessions, events = events)
-    }
-
-    suspend fun clearFlightLogs(): Result<Unit> = runCatching {
-        val rpcResp = ipc.rpc("log.clear", "{}")
-        if (rpcResp.ok) return@runCatching
-        val raw = ipc.execCli(listOf("probe", "clear"))
-        ensureCliOk(raw)
-    }
-
-    suspend fun capturePropToTemplate(propKey: String, templateId: String, value: String): Result<Unit> = runCatching {
-        val raw = ipc.execCli(listOf("probe", "capture", propKey, templateId, value))
-        ensureCliOk(raw)
-    }
-
-    suspend fun exportDiagnosticBundle(): Result<String> = runCatching {
-        ipc.execCli(listOf("probe", "bundle")).trim()
-    }
-
-    suspend fun runSelfCheck(): Result<SelfCheckResult> = runCatching {
-        val raw = ipc.execCli(listOf("self-check"))
-        json.decodeFromString(SelfCheckResult.serializer(), raw)
-    }
-
-    suspend fun exportBackupJson(): Result<String> = runCatching {
-        val rpcResp = ipc.rpc("backup.export", "{}")
-        if (rpcResp.ok && rpcResp.result != null) {
-            return@runCatching rpcResp.result.toString()
-        }
-        ipc.execCli(listOf("backup", "export"))
-    }
-
-    suspend fun restoreBackupJson(backupJson: String): Result<Unit> = runCatching {
-        val elem = json.parseToJsonElement(backupJson)
-        val params = buildJsonObject { put("bundle", elem) }.toString()
-        val rpcResp = ipc.rpc("backup.restore", params)
-        if (rpcResp.ok) return@runCatching
-        val raw = ipc.execCli(listOf("backup", "restore-stdin"), stdinData = backupJson)
-        ensureCliOk(raw)
-    }
-
-    suspend fun reloadDaemonConfig(): Result<Unit> = runCatching {
-        val rpcResp = ipc.rpc("config.reload", "{}")
-        if (rpcResp.ok) return@runCatching
-        val raw = ipc.execCli(listOf("init"))
-        ensureCliOk(raw)
-    }
-
-    suspend fun startDaemon(): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            val res = Shell.cmd(
-                "nohup /data/adb/modules/mirage_forge/bin/mirageforge_cli daemon >/dev/null 2>&1 &"
-            ).exec()
-            if (!res.isSuccess) {
-                throw IllegalStateException("拉起守护进程失败")
-            }
-        }
-    }
-
-    suspend fun setLogStreamActive(active: Boolean, pkgFilter: String = "", includeNoise: Boolean = false) {
-        ipc.setLogStreamActive(active, pkgFilter, includeNoise)
-    }
-
     private fun ensureCliOk(raw: String) {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return
@@ -435,7 +429,9 @@ class MirageRepository(
         val obj = elem as? JsonObject ?: return
         val okVal = (obj["ok"] as? JsonPrimitive)?.content
         if (okVal == "false") {
-            val err = (obj["error"] as? JsonPrimitive)?.content ?: "操作失败"
+            val err = (obj["error"] as? JsonPrimitive)?.content
+                ?: (obj["err"] as? JsonPrimitive)?.content
+                ?: "操作失败"
             throw IllegalStateException(err)
         }
     }

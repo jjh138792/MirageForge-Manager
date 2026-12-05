@@ -409,6 +409,17 @@ private fun AutoSpoofSubPage(
                 PreferenceSwitchRow("伪装CPU", null, null, draft.cpu) { draft = draft.copy(cpu = it) }
                 GroupDivider()
                 PreferenceSwitchRow("伪装GPU", null, null, draft.gl) { draft = draft.copy(gl = it) }
+                AnimatedVisibility(visible = draft.gl) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text("默认 GPU 模式", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SegmentedOptionRow(
+                            options = listOf("safe" to "安全兼容", "full" to "全量标识"),
+                            selectedKey = draft.gpuMode,
+                            onSelect = { m: String -> draft = draft.copy(gpuMode = m) }
+                        )
+                    }
+                }
                 GroupDivider()
                 PreferenceSwitchRow("伪装内存信息", null, null, draft.mem) { draft = draft.copy(mem = it) }
                 GroupDivider()
@@ -417,6 +428,16 @@ private fun AutoSpoofSubPage(
                 PreferenceSwitchRow("MountNS 文件节点挂载", null, null, draft.mountNs) { draft = draft.copy(mountNs = it) }
                 GroupDivider()
                 PreferenceSwitchRow("HDR / 杜比视界能力声明", null, null, draft.hdrSpoof) { draft = draft.copy(hdrSpoof = it) }
+                GroupDivider()
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text("默认进程作用域 (Per-Process)", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SegmentedOptionRow(
+                        options = listOf("smart" to "Smart", "main_only" to "仅主进程", "all" to "全进程"),
+                        selectedKey = draft.processScope,
+                        onSelect = { sc: String -> draft = draft.copy(processScope = sc) }
+                    )
+                }
             }
         }
 

@@ -2,7 +2,7 @@
 
 **蜃楼工坊 · MirageForge** 官方独立原生 Android 管理器（Kotlin + Jetpack Compose + AIDL RootService）。
 
-> 面向 Rust Zygisk V4 + 统一 UDS 守护中枢（`mirageforge_cli`）打造的现代原生控制中心，支持 KernelSU / APatch / Magisk Root 环境。
+> 面向原版 C++ Zygisk 引擎 + Rust CLI / UDS 守护中枢（`mirageforge_cli`）打造的现代原生控制中心，支持 KernelSU / APatch / Magisk Root 环境。
 
 ## 核心特性
 

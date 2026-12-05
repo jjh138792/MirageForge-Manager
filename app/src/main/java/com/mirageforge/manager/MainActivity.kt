@@ -173,11 +173,10 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         state = state,
                         onBack = { overlayRoute = "" },
                         onToggleStream = { viewModel.toggleLiveStream() },
-                        onToggleNoise = { viewModel.toggleNoiseFilter(it) },
                         onRefreshRadar = { viewModel.refreshRadar() },
                         onClearLogs = { viewModel.clearLogs() },
-                        onCaptureProp = { k, tplId, v -> viewModel.captureHighValueProp(k, tplId, v) },
-                        onRunSelfCheck = { viewModel.runSelfCheck() }
+                        onCaptureProp = { pkg, k, v -> viewModel.captureHighValueProp(pkg, k, v) },
+                        onRunRedTeamAudit = { pkg -> viewModel.runRedTeamAudit(pkg) }
                     )
 
                     "ota" -> OtaUpdateScreen(

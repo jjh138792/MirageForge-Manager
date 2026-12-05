@@ -709,6 +709,35 @@ private fun TemplateCategoryEditorScreen(
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     TplField("VK_DRIVER_NAME", draft.vkDriverName) { draft = draft.copy(vkDriverName = it) }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = "OpenCL 独立计算层（全空 / 0 即透传原生且不挂钩，绝不借用 GL/VK）",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.accent
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TplField("OCL_DEVICE_NAME", draft.oclDeviceName) { draft = draft.copy(oclDeviceName = it) }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TplField("OCL_VENDOR", draft.oclVendor, Modifier.weight(1f)) { draft = draft.copy(oclVendor = it) }
+                                        TplField("OCL_VENDOR_ID", draft.oclVendorId, Modifier.weight(1f)) { draft = draft.copy(oclVendorId = it) }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    TplField("OCL_PLATFORM_NAME", draft.oclPlatformName) { draft = draft.copy(oclPlatformName = it) }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TplField("OCL_VERSION", draft.oclVersion, Modifier.weight(1f)) { draft = draft.copy(oclVersion = it) }
+                                        TplField("OCL_DRIVER_VERSION", draft.oclDriverVersion, Modifier.weight(1f)) { draft = draft.copy(oclDriverVersion = it) }
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TplField("OCL_COMPUTE_UNITS", draft.oclComputeUnits.toString(), Modifier.weight(1f)) {
+                                            draft = draft.copy(oclComputeUnits = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                        }
+                                        TplField("OCL_MAX_CLOCK_MHZ", draft.oclMaxClockMhz.toString(), Modifier.weight(1f)) {
+                                            draft = draft.copy(oclMaxClockMhz = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                        }
+                                    }
                                 }
 
                                 TemplateCategory.MEMORY -> {
@@ -951,6 +980,14 @@ private val TplFieldTitles: Map<String, Pair<String, String>> = mapOf(
     "VK_API_VERSION" to ("Vulkan API 版本" to "例如 1.3.283"),
     "VK_DRIVER_VERSION" to ("Vulkan 驱动版本" to "例如 512.800.0"),
     "VK_DRIVER_NAME" to ("Vulkan 驱动名 (VK_DRIVER_NAME)" to "例如 Qualcomm Technologies Inc. Adreno Vulkan Driver"),
+    "OCL_DEVICE_NAME" to ("OpenCL 设备名 (OCL_DEVICE_NAME)" to "留空表示不伪装 OpenCL"),
+    "OCL_VENDOR" to ("OpenCL 厂商 (OCL_VENDOR)" to "例如 QUALCOMM"),
+    "OCL_VENDOR_ID" to ("OpenCL 厂商 ID (OCL_VENDOR_ID)" to "例如 0x5143"),
+    "OCL_PLATFORM_NAME" to ("OpenCL 平台名 (OCL_PLATFORM_NAME)" to "例如 QUALCOMM Snapdragon(TM)"),
+    "OCL_VERSION" to ("OpenCL 版本 (OCL_VERSION)" to "例如 OpenCL 3.0 Adreno"),
+    "OCL_DRIVER_VERSION" to ("OpenCL 驱动版本 (OCL_DRIVER_VERSION)" to "例如 OpenCL 3.0"),
+    "OCL_COMPUTE_UNITS" to ("OpenCL 计算单元数 (0=不改)" to "例如 12"),
+    "OCL_MAX_CLOCK_MHZ" to ("OpenCL 最高频率 MHz (0=不改)" to "例如 1100"),
     "RAM_GB" to ("运行内存 (GB)" to "例如 16"),
     "DDR_TYPE" to ("内存规格 (DDR_TYPE)" to "例如 LPDDR5X"),
     "DDR_VENDOR" to ("内存颗粒厂商 (DDR_VENDOR)" to "例如 Samsung"),
