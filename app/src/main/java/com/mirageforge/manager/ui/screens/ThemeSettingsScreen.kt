@@ -1,0 +1,710 @@
+package com.mirageforge.manager.ui.screens
+
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.mirageforge.manager.data.UiPreferences
+import com.mirageforge.manager.ui.components.GroupCategoryLabel
+import com.mirageforge.manager.ui.components.GroupDivider
+import com.mirageforge.manager.ui.components.LargePageHeader
+import com.mirageforge.manager.ui.components.MirageGroupCard
+import com.mirageforge.manager.ui.components.PreferenceSwitchRow
+import com.mirageforge.manager.ui.components.SegmentedOptionRow
+import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.MirageAccents
+import com.mirageforge.manager.ui.theme.hslToColor
+import com.mirageforge.manager.ui.theme.rememberMirageColorScheme
+import com.mirageforge.manager.ui.theme.resolvePaletteStyle
+import kotlin.math.roundToInt
+
+private val PaletteStyleOptions = listOf(
+    "tonal_spot" to "TonalSpot",
+    "vibrant" to "Vibrant",
+    "expressive" to "Expressive",
+    "neutral" to "Neutral",
+    "monochrome" to "Monochrome",
+    "fidelity" to "Fidelity",
+    "content" to "Content",
+    "rainbow" to "Rainbow",
+    "fruitsalad" to "FruitSalad"
+)
+
+/**
+ * Full modern Theme & Color Palette screen modeled after KernelSU Manager's dual-flow
+ * ColorPaletteScreenMiuix / ColorPaletteScreenMaterial architecture.
+ */
+@Composable
+fun ThemeSettingsScreen(
+    prefs: UiPreferences,
+    onBack: () -> Unit,
+    onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val isMiuix = palette.isMiuix
+    val isDark = palette.isDark
+    val isAmoled = prefs.amoledPureBlack && isDark
+    val showAmoled = prefs.themeMode == "dark" || (prefs.themeMode == "auto" && isDark)
+    val paletteStyle = resolvePaletteStyle(prefs.paletteStyle)
+    val colorSpec = if (prefs.colorSpec == "2021") ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 112.dp)
+    ) {
+        item {
+            LargePageHeader(
+                title = "主题设置",
+                subtitle = if (isMiuix) "Miuix · HyperOS 配色与材质" else "Material 3 Expressive 调色板引擎",
+                onBack = onBack
+            )
+        }
+
+        // 1. Live Miniature Phone Mockup Preview (renders real computed palette, cards, and bottom bar)
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                MiragePhonePreviewCard(
+                    isMiuix = isMiuix,
+                    floatingDock = prefs.floatingDock,
+                    paletteStyleName = paletteStyle.name,
+                    colorSpecName = colorSpec.name
+                )
+            }
+        }
+
+        // 2. Material Mode: Real 2-Arc Material You Seed Color Swatches directly below phone mockup
+        if (!isMiuix) {
+            item { GroupCategoryLabel("强调色种子 (Seed Color)") }
+            item {
+                SeedColorSwatchStrip(
+                    prefs = prefs,
+                    isDark = isDark,
+                    isAmoled = isAmoled,
+                    paletteStyle = paletteStyle,
+                    colorSpec = colorSpec,
+                    onUpdatePrefs = onUpdatePrefs
+                )
+            }
+            item {
+                AnimatedVisibility(visible = prefs.accentColor == "custom") {
+                    MirageGroupCard(modifier = Modifier.padding(top = 10.dp)) {
+                        CustomHslSeedEditor(prefs = prefs, onUpdatePrefs = onUpdatePrefs)
+                    }
+                }
+            }
+        }
+
+        // 3. Appearance Mode (System / Light / Dark) + Auto-hiding AMOLED Pure Black
+        item { GroupCategoryLabel("外观模式") }
+        item {
+            MirageGroupCard {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    SegmentedOptionRow(
+                        options = listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色"),
+                        selectedKey = prefs.themeMode,
+                        onSelect = { m: String -> onUpdatePrefs { it.copy(themeMode = m) } }
+                    )
+                }
+                AnimatedVisibility(visible = showAmoled) {
+                    Column {
+                        GroupDivider()
+                        PreferenceSwitchRow(
+                            title = "AMOLED 纯黑模式",
+                            subtitle = "深色模式下使用 #000000 极致纯黑背景",
+                            checked = prefs.amoledPureBlack,
+                            onCheckedChange = { v -> onUpdatePrefs { it.copy(amoledPureBlack = v) } }
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Color Engine Section — completely tailored per UI Style!
+        if (isMiuix) {
+            // Miuix flow: Monet Master Switch -> reveals Seed Color Swatches, PaletteStyle, ColorSpec!
+            item { GroupCategoryLabel("Miuix Monet 动态配色") }
+            item {
+                MirageGroupCard {
+                    PreferenceSwitchRow(
+                        title = "启用 Monet 动态配色",
+                        subtitle = "关闭时保持 HyperOS 纯净中性灰；开启后解锁种子色、调色板风格与色彩规范",
+                        checked = prefs.dynamicColor,
+                        onCheckedChange = { v -> onUpdatePrefs { it.copy(dynamicColor = v) } }
+                    )
+                    AnimatedVisibility(visible = prefs.dynamicColor) {
+                        Column {
+                            GroupDivider()
+                            Column(
+                                modifier = Modifier.padding(vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "强调色种子 (Seed Color)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                )
+                                SeedColorSwatchStrip(
+                                    prefs = prefs,
+                                    isDark = isDark,
+                                    isAmoled = isAmoled,
+                                    paletteStyle = paletteStyle,
+                                    colorSpec = colorSpec,
+                                    onUpdatePrefs = onUpdatePrefs
+                                )
+                                AnimatedVisibility(visible = prefs.accentColor == "custom") {
+                                    CustomHslSeedEditor(prefs = prefs, onUpdatePrefs = onUpdatePrefs)
+                                }
+                            }
+                            GroupDivider()
+                            PaletteAndSpecControls(prefs = prefs, onUpdatePrefs = onUpdatePrefs)
+                        }
+                    }
+                }
+            }
+        } else {
+            // Material flow: PaletteStyle + ColorSpec always directly accessible
+            item { GroupCategoryLabel("Material 调色板算法与规范") }
+            item {
+                MirageGroupCard {
+                    PaletteAndSpecControls(prefs = prefs, onUpdatePrefs = onUpdatePrefs)
+                }
+            }
+        }
+
+        // 5. Style-Exclusive Visuals & Bottom Bar (strictly hides the other style's exclusive controls!)
+        item {
+            GroupCategoryLabel(if (isMiuix) "Miuix 专属材质与底栏" else "Material 专属质感与底栏")
+        }
+        item {
+            MirageGroupCard {
+                PreferenceSwitchRow(
+                    title = "悬浮液态玻璃底栏",
+                    subtitle = if (isMiuix) "HyperOS 悬浮药丸底栏（关闭切换为经典底栏）"
+                    else "在 Material 风格下也可开启悬浮液态玻璃底栏",
+                    checked = prefs.floatingDock,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(floatingDock = v) } }
+                )
+
+                if (isMiuix) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        GroupDivider()
+                        PreferenceSwitchRow(
+                            title = "Miuix 实时背景毛玻璃模糊",
+                            subtitle = "Android 13+ 顶栏与浮层实时模糊渲染",
+                            checked = prefs.blurEnabled,
+                            onCheckedChange = { v -> onUpdatePrefs { it.copy(blurEnabled = v) } }
+                        )
+                    }
+                    AnimatedVisibility(visible = prefs.floatingDock && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Column {
+                            GroupDivider()
+                            PreferenceSwitchRow(
+                                title = "底栏液态玻璃光学折射",
+                                subtitle = "为悬浮底栏启用 AGSL 透镜折射与高光描边",
+                                checked = prefs.liquidGlassEnabled,
+                                onCheckedChange = { v -> onUpdatePrefs { it.copy(liquidGlassEnabled = v) } }
+                            )
+                        }
+                    }
+                } else {
+                    GroupDivider()
+                    PreferenceSwitchRow(
+                        title = "Material 液态玻璃光学质感层",
+                        subtitle = "为 Material 卡片叠加半透明高光描边与背景柔光球",
+                        checked = prefs.liquidGlassEnabled,
+                        onCheckedChange = { v -> onUpdatePrefs { it.copy(liquidGlassEnabled = v) } }
+                    )
+                }
+            }
+        }
+
+        // 6. Motion & Haptics
+        item { GroupCategoryLabel("交互与动效") }
+        item {
+            MirageGroupCard {
+                PreferenceSwitchRow(
+                    title = "全局触觉振动反馈",
+                    subtitle = "开关与底栏切换时提供线性马达反馈",
+                    checked = prefs.hapticEnabled,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(hapticEnabled = v) } }
+                )
+                GroupDivider()
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("过渡动效阻尼曲线", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    SegmentedOptionRow(
+                        options = listOf("jelly" to "Q弹", "smooth" to "标准", "snappy" to "极速", "reduced" to "减弱"),
+                        selectedKey = prefs.motionPreset,
+                        onSelect = { p: String -> onUpdatePrefs { it.copy(motionPreset = p) } }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiragePhonePreviewCard(
+    isMiuix: Boolean,
+    floatingDock: Boolean,
+    paletteStyleName: String,
+    colorSpecName: String
+) {
+    val palette = LocalMiragePalette.current
+    Surface(
+        modifier = Modifier
+            .width(164.dp)
+            .aspectRatio(9f / 15.5f),
+        shape = RoundedCornerShape(22.dp),
+        color = palette.canvas,
+        border = BorderStroke(1.2.dp, palette.divider),
+        shadowElevation = 4.dp
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = "MirageForge",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+                // Mini Hero Card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isMiuix) palette.heroGreenBg else palette.accentContainer)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = if (isMiuix) "Miuix" else "Material",
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isMiuix) palette.heroGreenFg else palette.onAccentContainer
+                    )
+                }
+                // Mini Info Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.cardBg)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.62f)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(palette.textMuted.copy(alpha = 0.35f))
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = "$paletteStyleName · $colorSpecName",
+                        fontSize = 7.5.sp,
+                        color = palette.textMuted,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.height(if (floatingDock) 26.dp else 24.dp))
+            }
+
+            // Mini Bottom Bar (Floating Pill vs Classic Docked Bar)
+            if (floatingDock) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .fillMaxWidth()
+                        .height(22.dp)
+                        .clip(CircleShape)
+                        .background(palette.cardBg.copy(alpha = 0.92f))
+                        .border(0.8.dp, palette.glassBorder, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Home, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.4f)))
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.4f)))
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.4f)))
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(26.dp)
+                        .background(palette.cardElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(palette.accentContainer)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(Icons.Rounded.Home, contentDescription = null, tint = palette.onAccentContainer, modifier = Modifier.size(11.dp))
+                        }
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.4f)))
+                        Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(palette.textMuted.copy(alpha = 0.4f)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeedColorSwatchStrip(
+    prefs: UiPreferences,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    paletteStyle: PaletteStyle,
+    colorSpec: ColorSpec.SpecVersion,
+    onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            item(key = "swatch_wallpaper") {
+                SeedColorSwatchCard(
+                    label = "壁纸",
+                    seedColor = Color.Unspecified,
+                    isSelected = prefs.accentColor == "wallpaper",
+                    isDark = isDark,
+                    isAmoled = isAmoled,
+                    paletteStyle = paletteStyle,
+                    colorSpec = colorSpec,
+                    isWallpaper = true,
+                    onClick = { onUpdatePrefs { it.copy(accentColor = "wallpaper") } }
+                )
+            }
+        }
+
+        itemsIndexed(MirageAccents, key = { idx, item -> "${idx}_${item.key}" }) { _, spec ->
+            val seed = if (isDark) spec.darkPrimary else spec.lightPrimary
+            SeedColorSwatchCard(
+                label = spec.label,
+                seedColor = seed,
+                isSelected = prefs.accentColor == spec.key,
+                isDark = isDark,
+                isAmoled = isAmoled,
+                paletteStyle = paletteStyle,
+                colorSpec = colorSpec,
+                onClick = { onUpdatePrefs { it.copy(accentColor = spec.key) } }
+            )
+        }
+
+        item(key = "swatch_custom") {
+            val isCustom = prefs.accentColor == "custom"
+            val customSeed = hslToColor(prefs.customHue, prefs.customSaturation, prefs.customLightness)
+            val palette = LocalMiragePalette.current
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.clickable { onUpdatePrefs { it.copy(accentColor = "custom") } }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = palette.cardElevated,
+                    border = if (isCustom) BorderStroke(2.dp, palette.accent) else null,
+                    modifier = Modifier.size(66.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isCustom) Brush.linearGradient(listOf(customSeed, customSeed.copy(alpha = 0.65f)))
+                                    else Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red))
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "自定义",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isCustom) palette.accent else palette.textMuted
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeedColorSwatchCard(
+    label: String,
+    seedColor: Color,
+    isSelected: Boolean,
+    isDark: Boolean,
+    isAmoled: Boolean,
+    paletteStyle: PaletteStyle,
+    colorSpec: ColorSpec.SpecVersion,
+    isWallpaper: Boolean = false,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val palette = LocalMiragePalette.current
+    val previewScheme = rememberMirageColorScheme(
+        seedColor = seedColor,
+        isDark = isDark,
+        isAmoled = isAmoled,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec
+    )
+    val scale by animateFloatAsState(targetValue = if (isSelected) 1.08f else 1.0f, label = "swatchScale")
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = {
+                if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onClick()
+            },
+            shape = RoundedCornerShape(20.dp),
+            color = previewScheme.surfaceContainer,
+            modifier = Modifier.size(66.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Canvas(modifier = Modifier.size(44.dp)) {
+                    drawArc(
+                        color = previewScheme.primaryContainer,
+                        startAngle = 180f,
+                        sweepAngle = 180f,
+                        useCenter = true
+                    )
+                    drawArc(
+                        color = previewScheme.tertiaryContainer,
+                        startAngle = 0f,
+                        sweepAngle = 180f,
+                        useCenter = true
+                    )
+                }
+
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelected,
+                        enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                        exit = fadeOut() + scaleOut(targetScale = 0.8f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .border(2.dp, previewScheme.primary, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(previewScheme.primary, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = previewScheme.onPrimary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(visible = !isSelected && isWallpaper) {
+                        Icon(
+                            imageVector = Icons.Rounded.Wallpaper,
+                            contentDescription = null,
+                            tint = previewScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) palette.accent else palette.textMuted
+        )
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun CustomHslSeedEditor(
+    prefs: UiPreferences,
+    onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val preview = hslToColor(prefs.customHue, prefs.customSaturation, prefs.customLightness)
+    val hex = String.format(
+        "#%02X%02X%02X",
+        (preview.red * 255).roundToInt().coerceIn(0, 255),
+        (preview.green * 255).roundToInt().coerceIn(0, 255),
+        (preview.blue * 255).roundToInt().coerceIn(0, 255)
+    )
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("色相 (Hue): ${prefs.customHue.roundToInt()}°", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+            Text(hex, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = preview)
+        }
+        Slider(
+            value = prefs.customHue,
+            onValueChange = { h -> onUpdatePrefs { it.copy(customHue = h) } },
+            valueRange = 0f..360f,
+            colors = SliderDefaults.colors(thumbColor = preview, activeTrackColor = preview)
+        )
+        Text("饱和度: ${(prefs.customSaturation * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+        Slider(
+            value = prefs.customSaturation,
+            onValueChange = { s -> onUpdatePrefs { it.copy(customSaturation = s) } },
+            valueRange = 0.2f..1.0f,
+            colors = SliderDefaults.colors(thumbColor = preview, activeTrackColor = preview)
+        )
+        Text("亮度: ${(prefs.customLightness * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+        Slider(
+            value = prefs.customLightness,
+            onValueChange = { l -> onUpdatePrefs { it.copy(customLightness = l) } },
+            valueRange = 0.35f..0.75f,
+            colors = SliderDefaults.colors(thumbColor = preview, activeTrackColor = preview)
+        )
+    }
+}
+
+@Composable
+private fun PaletteAndSpecControls(
+    prefs: UiPreferences,
+    onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    Column(
+        modifier = Modifier.padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text("调色板风格 (PaletteStyle)", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(PaletteStyleOptions, key = { _, pair -> pair.first }) { _, (key, label) ->
+                FilterChip(
+                    selected = prefs.paletteStyle == key,
+                    onClick = { onUpdatePrefs { it.copy(paletteStyle = key) } },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+        Text("色彩算法规范 (ColorSpec)", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+        SegmentedOptionRow(
+            options = listOf(
+                "2025" to "SPEC_2025（新版）",
+                "2021" to "SPEC_2021（经典）"
+            ),
+            selectedKey = prefs.colorSpec,
+            onSelect = { spec: String -> onUpdatePrefs { it.copy(colorSpec = spec) } }
+        )
+    }
+}

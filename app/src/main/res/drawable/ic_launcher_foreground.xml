@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Scaled & centered inside 66dp Adaptive Icon safe zone -->
+    <group
+        android:scaleX="0.62"
+        android:scaleY="0.62"
+        android:translateX="16.8"
+        android:translateY="16.8">
+
+        <!-- Left optical prism facet -->
+        <path android:pathData="M60,20 L28,56 L60,68 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="88"
+                    android:endY="96"
+                    android:startX="30"
+                    android:startY="22"
+                    android:type="linear">
+                    <item
+                        android:color="#F5FFFFFF"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#D1A5F3FC"
+                        android:offset="0.55" />
+                    <item
+                        android:color="#73C4B5FD"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Right optical prism facet -->
+        <path
+            android:fillAlpha="0.56"
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M60,20 L92,56 L60,68 Z" />
+
+        <!-- Bottom refraction facet -->
+        <path
+            android:fillAlpha="0.72"
+            android:fillColor="#FF67E8F9"
+            android:pathData="M28,56 L60,82 L92,56 L60,68 Z" />
+
+        <!-- Stylized M crest -->
+        <path
+            android:pathData="M38,56 L50,40 L60,53 L70,40 L82,56"
+            android:strokeAlpha="0.62"
+            android:strokeColor="#FF0F172A"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.8" />
+
+        <!-- Primary refraction wave -->
+        <path
+            android:pathData="M24,86 C36,80 48,92 60,86 C72,80 84,92 96,86"
+            android:strokeLineCap="round"
+            android:strokeWidth="5.2">
+            <aapt:attr name="android:strokeColor">
+                <gradient
+                    android:endX="98"
+                    android:endY="98"
+                    android:startX="22"
+                    android:startY="78"
+                    android:type="linear">
+                    <item
+                        android:color="#E667E8F9"
+                        android:offset="0.0" />
+                    <item
+                        android:color="#D9F472B6"
+                        android:offset="0.5" />
+                    <item
+                        android:color="#E6A78BFA"
+                        android:offset="1.0" />
+                </gradient>
+            </aapt:attr>
+        </path>
+
+        <!-- Secondary echo wave -->
+        <path
+            android:pathData="M34,97 C44,93 52,101 60,97 C68,93 76,101 86,97"
+            android:strokeAlpha="0.60"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.6" />
+    </group>
+</vector>

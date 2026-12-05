@@ -1,0 +1,3 @@
+-keep class com.mirageforge.manager.ipc.** { *; }
+-keep class com.mirageforge.manager.domain.** { *; }
+-keepattributes *Annotation*,InnerClasses

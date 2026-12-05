@@ -1,0 +1,350 @@
+package com.mirageforge.manager.ui.theme
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowInsetsControllerCompat
+import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.mirageforge.manager.data.UiPreferences
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.LocalContentColor
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeColorSpec
+import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import kotlin.math.abs
+
+val LocalColorMode = staticCompositionLocalOf { 0 }
+val LocalEnableBlur = staticCompositionLocalOf { true }
+val LocalEnableFloatingBottomBar = staticCompositionLocalOf { true }
+val LocalEnableFloatingBottomBarBlur = staticCompositionLocalOf { true }
+
+@Composable
+@ReadOnlyComposable
+fun isInDarkTheme(): Boolean {
+    return when (LocalColorMode.current) {
+        1, 4 -> false
+        2, 5, 6 -> true
+        else -> isSystemInDarkTheme()
+    }
+}
+
+@Immutable
+data class MiragePalette(
+    val isDark: Boolean,
+    val isMiuix: Boolean,
+    val liquidGlassEnabled: Boolean,
+    val blurEnabled: Boolean,
+    val hapticEnabled: Boolean,
+    val motionPreset: String,
+    val motionDamping: Float,
+    val motionStiffness: Float,
+    val motionDurationMs: Int,
+    val canvas: Color,
+    val cardBg: Color,
+    val cardElevated: Color,
+    val divider: Color,
+    val glassBorder: Color,
+    val glassHighlight: Color,
+    val accent: Color,
+    val accentContainer: Color,
+    val onAccentContainer: Color,
+    val accentSecondary: Color,
+    val heroGreenBg: Color,
+    val heroGreenFg: Color,
+    val emerald: Color,
+    val amber: Color,
+    val crimson: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color
+)
+
+data class AccentSpec(
+    val key: String,
+    val label: String,
+    val darkPrimary: Color,
+    val lightPrimary: Color,
+    val secondary: Color
+)
+
+val MirageAccents = listOf(
+    AccentSpec("blue", "海蔚蓝", Color(0xFF4D94FF), Color(0xFF3482FF), Color(0xFF06B6D4)),
+    AccentSpec("violet", "幻紫", Color(0xFF9D7BFF), Color(0xFF6750A4), Color(0xFF38BDF8)),
+    AccentSpec("cyan", "青曜", Color(0xFF22D3EE), Color(0xFF0284C7), Color(0xFF818CF8)),
+    AccentSpec("emerald", "翡翠", Color(0xFF34D399), Color(0xFF059669), Color(0xFF14B8A6)),
+    AccentSpec("rose", "绯红", Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFFA78BFA)),
+    AccentSpec("amber", "琥珀", Color(0xFFFBBF24), Color(0xFFD97706), Color(0xFFF472B6)),
+    AccentSpec("sakura", "樱粉", Color(0xFFF472B6), Color(0xFFDB2777), Color(0xFFC084FC)),
+    AccentSpec("indigo", "星靛", Color(0xFF818CF8), Color(0xFF4F46E5), Color(0xFF38BDF8))
+)
+
+fun hslToColor(h: Float, s: Float, l: Float): Color {
+    val hue = ((h % 360f) + 360f) % 360f
+    val sat = s.coerceIn(0f, 1f)
+    val lig = l.coerceIn(0f, 1f)
+    val c = (1f - abs(2f * lig - 1f)) * sat
+    val x = c * (1f - abs((hue / 60f) % 2f - 1f))
+    val m = lig - c / 2f
+    val (r1, g1, b1) = when {
+        hue < 60f -> Triple(c, x, 0f)
+        hue < 120f -> Triple(x, c, 0f)
+        hue < 180f -> Triple(0f, c, x)
+        hue < 240f -> Triple(0f, x, c)
+        hue < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color((r1 + m).coerceIn(0f, 1f), (g1 + m).coerceIn(0f, 1f), (b1 + m).coerceIn(0f, 1f))
+}
+
+val LocalMiragePalette = staticCompositionLocalOf {
+    MiragePalette(
+        isDark = false,
+        isMiuix = true,
+        liquidGlassEnabled = true,
+        blurEnabled = true,
+        hapticEnabled = true,
+        motionPreset = "smooth",
+        motionDamping = 0.76f,
+        motionStiffness = 440f,
+        motionDurationMs = 220,
+        canvas = Color(0xFFF7F7F7),
+        cardBg = Color.White,
+        cardElevated = Color(0xFFF0F0F2),
+        divider = Color(0x14000000),
+        glassBorder = Color(0xCCFFFFFF),
+        glassHighlight = Color(0xF5FFFFFF),
+        accent = Color(0xFF3482FF),
+        accentContainer = Color(0xFFE0EEFF),
+        onAccentContainer = Color(0xFF1D4ED8),
+        accentSecondary = Color(0xFF06B6D4),
+        heroGreenBg = Color(0xFFDDFCE4),
+        heroGreenFg = Color(0xFF22C55E),
+        emerald = Color(0xFF16A34A),
+        amber = Color(0xFFD97706),
+        crimson = Color(0xFFE11D48),
+        textPrimary = Color(0xFF111827),
+        textSecondary = Color(0xFF4B5563),
+        textMuted = Color(0xFF6B7280)
+    )
+}
+
+fun resolvePaletteStyle(key: String): PaletteStyle = when (key.lowercase()) {
+    "tonal_spot", "tonalspot" -> PaletteStyle.TonalSpot
+    "vibrant" -> PaletteStyle.Vibrant
+    "expressive" -> PaletteStyle.Expressive
+    "neutral" -> PaletteStyle.Neutral
+    "monochrome" -> PaletteStyle.Monochrome
+    "fidelity" -> PaletteStyle.Fidelity
+    "content" -> PaletteStyle.Content
+    "rainbow" -> PaletteStyle.Rainbow
+    "fruitsalad", "fruit_salad" -> PaletteStyle.FruitSalad
+    else -> PaletteStyle.TonalSpot
+}
+
+@Composable
+fun MirageTheme(
+    prefs: UiPreferences,
+    content: @Composable (isDark: Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val systemDark = isSystemInDarkTheme()
+    val isDark = when (prefs.themeMode) {
+        "light" -> false
+        "dark" -> true
+        else -> systemDark
+    }
+    val isMiuix = prefs.uiStyle == "miuix"
+    val paletteStyle = resolvePaletteStyle(prefs.paletteStyle)
+    val colorSpec = if (prefs.colorSpec == "2021") ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025
+
+    val seedColor: Color = when {
+        prefs.accentColor == "wallpaper" -> Color.Unspecified
+        prefs.accentColor == "custom" -> hslToColor(prefs.customHue, prefs.customSaturation, prefs.customLightness)
+        else -> {
+            val spec = MirageAccents.find { it.key == prefs.accentColor } ?: MirageAccents.first()
+            if (isDark) spec.darkPrimary else spec.lightPrimary
+        }
+    }
+
+    val colorModeInt = when {
+        prefs.amoledPureBlack && isDark -> 6
+        prefs.dynamicColor && prefs.themeMode == "auto" -> 3
+        prefs.dynamicColor && prefs.themeMode == "light" -> 4
+        prefs.dynamicColor && prefs.themeMode == "dark" -> 5
+        prefs.themeMode == "light" -> 1
+        prefs.themeMode == "dark" -> 2
+        else -> 0
+    }
+
+    val m3Scheme: ColorScheme = rememberMirageColorScheme(
+        seedColor = seedColor,
+        isDark = isDark,
+        isAmoled = prefs.amoledPureBlack && isDark,
+        paletteStyle = paletteStyle,
+        colorSpec = colorSpec
+    ).animateAsState()
+
+    val miuixPaletteStyle = try {
+        ThemePaletteStyle.valueOf(paletteStyle.name)
+    } catch (_: Exception) {
+        ThemePaletteStyle.TonalSpot
+    }
+
+    val resolvedKeyColor: Color? = when {
+        seedColor != Color.Unspecified -> seedColor
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ->
+            if (isDark) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
+        else -> Color(0xFF3482FF)
+    }
+
+    val miuixController = ThemeController(
+        colorSchemeMode = when {
+            prefs.dynamicColor && prefs.themeMode == "auto" -> ColorSchemeMode.MonetSystem
+            prefs.dynamicColor && prefs.themeMode == "light" -> ColorSchemeMode.MonetLight
+            prefs.dynamicColor && prefs.themeMode == "dark" -> ColorSchemeMode.MonetDark
+            prefs.themeMode == "light" -> ColorSchemeMode.Light
+            prefs.themeMode == "dark" -> ColorSchemeMode.Dark
+            else -> ColorSchemeMode.System
+        },
+        keyColor = if (prefs.dynamicColor) resolvedKeyColor else null,
+        isDark = isDark,
+        paletteStyle = miuixPaletteStyle,
+        colorSpec = if (colorSpec.effectiveFor(paletteStyle) == ColorSpec.SpecVersion.SPEC_2025) {
+            ThemeColorSpec.Spec2025
+        } else {
+            ThemeColorSpec.Spec2021
+        }
+    )
+
+    val (damping, stiffness, durationMs) = when (prefs.motionPreset) {
+        "jelly" -> Triple(0.58f, 360f, 290)
+        "snappy" -> Triple(0.86f, 640f, 150)
+        "reduced" -> Triple(1.0f, 920f, 80)
+        else -> Triple(0.76f, 440f, 220)
+    }
+
+    LaunchedEffect(isDark) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        runCatching {
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !isDark
+                isAppearanceLightNavigationBars = !isDark
+            }
+        }
+    }
+
+    MiuixTheme(controller = miuixController) {
+        val miuixScheme = MiuixTheme.colorScheme
+        MaterialExpressiveTheme(
+            colorScheme = m3Scheme,
+            motionScheme = MotionScheme.expressive(),
+            typography = Typography
+        ) {
+            val bridgedPalette = MiragePalette(
+                isDark = isDark,
+                isMiuix = isMiuix,
+                liquidGlassEnabled = prefs.liquidGlassEnabled,
+                blurEnabled = prefs.blurEnabled,
+                hapticEnabled = prefs.hapticEnabled,
+                motionPreset = prefs.motionPreset,
+                motionDamping = damping,
+                motionStiffness = stiffness,
+                motionDurationMs = durationMs,
+                canvas = if (isMiuix) {
+                    when {
+                        prefs.amoledPureBlack && isDark -> Color.Black
+                        prefs.dynamicColor -> miuixScheme.background
+                        isDark -> Color.Black
+                        else -> Color(0xFFF7F7F7)
+                    }
+                } else {
+                    if (prefs.amoledPureBlack && isDark) Color.Black else m3Scheme.surfaceContainerLow
+                },
+                cardBg = if (isMiuix) {
+                    when {
+                        prefs.dynamicColor -> miuixScheme.surfaceContainer
+                        isDark -> Color(0xFF1C1C1E)
+                        else -> Color.White
+                    }
+                } else {
+                    m3Scheme.surfaceContainerLowest
+                },
+                cardElevated = if (isMiuix) {
+                    when {
+                        prefs.dynamicColor -> miuixScheme.surfaceContainerHigh
+                        isDark -> Color(0xFF28282C)
+                        else -> Color(0xFFF2F2F7)
+                    }
+                } else {
+                    m3Scheme.surfaceContainerHigh
+                },
+                divider = if (isDark) Color(0x1CFFFFFF) else Color(0x12000000),
+                glassBorder = if (isDark) Color(0x2AFFFFFF) else Color(0xD8FFFFFF),
+                glassHighlight = if (isDark) Color(0x55FFFFFF) else Color(0xF5FFFFFF),
+                accent = if (isMiuix) {
+                    when {
+                        prefs.dynamicColor -> miuixScheme.primary
+                        resolvedKeyColor != null -> resolvedKeyColor
+                        else -> Color(0xFF3482FF)
+                    }
+                } else {
+                    m3Scheme.primary
+                },
+                accentContainer = if (isMiuix) {
+                    when {
+                        prefs.dynamicColor -> miuixScheme.primaryContainer
+                        resolvedKeyColor != null -> resolvedKeyColor.copy(alpha = if (isDark) 0.24f else 0.14f)
+                        isDark -> Color(0xFF162845)
+                        else -> Color(0xFFE5F0FF)
+                    }
+                } else {
+                    m3Scheme.primaryContainer
+                },
+                onAccentContainer = if (isMiuix) {
+                    when {
+                        prefs.dynamicColor -> miuixScheme.onPrimaryContainer
+                        resolvedKeyColor != null -> resolvedKeyColor
+                        isDark -> Color(0xFF8AB8FF)
+                        else -> Color(0xFF0A4DA6)
+                    }
+                } else {
+                    m3Scheme.onPrimaryContainer
+                },
+                accentSecondary = m3Scheme.tertiary,
+                heroGreenBg = if (isDark) Color(0xFF0E2A1C) else Color(0xFFDDFCE4),
+                heroGreenFg = if (isDark) Color(0xFF34D399) else Color(0xFF22C55E),
+                emerald = if (isDark) Color(0xFF34D399) else Color(0xFF16A34A),
+                amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                crimson = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
+                textPrimary = if (isMiuix) miuixScheme.onBackground else m3Scheme.onBackground,
+                textSecondary = if (isMiuix) miuixScheme.onSurfaceVariantSummary else m3Scheme.onSurfaceVariant,
+                textMuted = if (isMiuix) miuixScheme.onSurfaceVariantSummary else m3Scheme.onSurfaceVariant
+            )
+
+            CompositionLocalProvider(
+                LocalColorMode provides colorModeInt,
+                LocalEnableBlur provides prefs.blurEnabled,
+                LocalEnableFloatingBottomBar provides prefs.floatingDock,
+                LocalEnableFloatingBottomBarBlur provides prefs.liquidGlassEnabled,
+                LocalContentColor provides miuixScheme.onBackground,
+                LocalMiragePalette provides bridgedPalette
+            ) {
+                content(isDark)
+            }
+        }
+    }
+}

@@ -1,0 +1,384 @@
+package com.mirageforge.manager
+
+import android.os.Build
+import android.os.Bundle
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mirageforge.manager.ui.MirageUiState
+import com.mirageforge.manager.ui.MirageViewModel
+import com.mirageforge.manager.ui.component.FloatingBottomBar
+import com.mirageforge.manager.ui.component.FloatingBottomBarItem
+import com.mirageforge.manager.ui.components.BottomTabItem
+import com.mirageforge.manager.ui.components.DualStyleBottomBar
+import com.mirageforge.manager.ui.components.MirageCanvasBackdrop
+import com.mirageforge.manager.ui.screens.AboutScreen
+import com.mirageforge.manager.ui.screens.AppsScreen
+import com.mirageforge.manager.ui.screens.FlightRadarScreen
+import com.mirageforge.manager.ui.screens.OtaUpdateScreen
+import com.mirageforge.manager.ui.screens.OverviewScreen
+import com.mirageforge.manager.ui.screens.SettingsScreen
+import com.mirageforge.manager.ui.screens.TemplatesScreen
+import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.MirageTheme
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MirageViewModel by viewModels {
+        val app = application as MirageApp
+        MirageViewModel.Factory(app.repository, app.preferences)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            val state by viewModel.uiState.collectAsState()
+            MirageTheme(prefs = state.prefs) { _ ->
+                MirageManagerAppRoot(viewModel = viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
+    val state by viewModel.uiState.collectAsState()
+    val palette = LocalMiragePalette.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val context = LocalContext.current
+    var currentTab by rememberSaveable { mutableIntStateOf(0) }
+    var overlayRoute by rememberSaveable { mutableStateOf("") }
+    var lastBackPressMs by remember { mutableLongStateOf(0L) }
+
+    // Hierarchical system back gesture handling:
+    // 1. Overlay (Probe / OTA) -> close overlay
+    // 2. Non-home tab -> return to Overview (tab 0)
+    // 3. Home tab -> double-back within 2s to exit (prevents accidental exit)
+    BackHandler {
+        when {
+            overlayRoute.isNotEmpty() -> overlayRoute = ""
+            currentTab != 0 -> currentTab = 0
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressMs < 2_000L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressMs = now
+                    Toast.makeText(context, "再滑一次返回退出 MirageForge", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val tabs = listOf(
+        BottomTabItem("概览", Icons.Rounded.Home),
+        BottomTabItem("应用", Icons.Rounded.Apps, badgeCount = state.appRoutes.size),
+        BottomTabItem("模板", Icons.Rounded.Memory, badgeCount = state.templates.size),
+        BottomTabItem("设置", Icons.Rounded.Settings)
+    )
+
+    LaunchedEffect(Unit) {
+        viewModel.toast.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val useLiquidGlassBar = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        state.prefs.floatingDock
+
+    val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
+        Box(modifier = contentMod.fillMaxSize()) {
+            MirageCanvasBackdrop()
+
+            val navKey = if (overlayRoute.isNotEmpty()) overlayRoute else "tab_$currentTab"
+            val dur = palette.motionDurationMs
+
+            AnimatedContent(
+                targetState = navKey,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val isOverlay = targetState == "probe" || targetState == "ota" || targetState == "about"
+                    val wasOverlay = initialState == "probe" || initialState == "ota" || initialState == "about"
+                    val forward = when {
+                        isOverlay && !wasOverlay -> true
+                        !isOverlay && wasOverlay -> false
+                        else -> targetState > initialState
+                    }
+                    val enter = slideInHorizontally(tween(dur)) { w -> if (forward) w / 6 else -w / 6 } +
+                        fadeIn(tween(dur))
+                    val exit = slideOutHorizontally(tween(dur)) { w -> if (forward) -w / 8 else w / 8 } +
+                        fadeOut(tween((dur * 0.8f).toInt()))
+                    enter togetherWith exit
+                },
+                label = "rootNav"
+            ) { target ->
+                when (target) {
+                    "probe" -> FlightRadarScreen(
+                        state = state,
+                        onBack = { overlayRoute = "" },
+                        onToggleStream = { viewModel.toggleLiveStream() },
+                        onToggleNoise = { viewModel.toggleNoiseFilter(it) },
+                        onRefreshRadar = { viewModel.refreshRadar() },
+                        onClearLogs = { viewModel.clearLogs() },
+                        onCaptureProp = { k, tplId, v -> viewModel.captureHighValueProp(k, tplId, v) },
+                        onRunSelfCheck = { viewModel.runSelfCheck() }
+                    )
+
+                    "ota" -> OtaUpdateScreen(
+                        initialOta = state.otaInfo,
+                        onBack = { overlayRoute = "" },
+                        onShowToast = { viewModel.showToast(it) }
+                    )
+
+                    "about" -> AboutScreen(
+                        onBack = { overlayRoute = "" }
+                    )
+
+                    "tab_0" -> OverviewScreen(
+                        state = state,
+                        onRefresh = { viewModel.refreshAll() },
+                        onReconnect = { viewModel.bootstrap() },
+                        onStartDaemon = { viewModel.startDaemon() },
+                        onReloadDaemon = { viewModel.reloadDaemon() },
+                        onOpenApps = { currentTab = 1 },
+                        onOpenTemplates = { currentTab = 2 },
+                        onOpenLogs = { overlayRoute = "probe" },
+                        onOpenOta = { overlayRoute = "ota" },
+                        onOpenAbout = { overlayRoute = "about" }
+                    )
+
+                    "tab_1" -> AppsScreen(
+                        state = state,
+                        onSaveRoute = { pkg, route -> viewModel.saveRoute(pkg, route) },
+                        onRemoveRoute = { viewModel.removeRoute(it) },
+                        onForceStopApp = { viewModel.forceStopApp(it) },
+                        onBatchApplyTemplate = { pkgs, tplId -> viewModel.batchApplyTemplate(pkgs, tplId) },
+                        onBatchRemove = { pkgs -> viewModel.batchRemoveRoutes(pkgs) }
+                    )
+
+                    "tab_2" -> TemplatesScreen(
+                        state = state,
+                        onSaveTemplate = { viewModel.saveTemplate(it) },
+                        onDeleteTemplate = { viewModel.deleteTemplate(it) },
+                        onCloneHost = { cb -> viewModel.cloneHostTemplate(cb) },
+                        onParseProp = { raw, cb -> viewModel.parseBuildProp(raw, cb) },
+                        onEncodeShareCode = { viewModel.encodeShareCode(it) },
+                        onDecodeShareCode = { code, cb -> viewModel.decodeShareCode(code, cb) },
+                        onSyncOnlineHub = { viewModel.syncOnlineHub(it) },
+                        onShowToast = { viewModel.showToast(it) }
+                    )
+
+                    else -> SettingsScreen(
+                        state = state,
+                        onUpdatePrefs = { viewModel.updatePrefs(it) },
+                        onSyncEngineToAll = { viewModel.syncEnginePolicyToAllRoutes() },
+                        onStartDaemon = { viewModel.startDaemon() },
+                        onSaveAutoSpoof = { viewModel.saveAutoSpoof(it) },
+                        onOpenProbe = { overlayRoute = "probe" },
+                        onOpenOtaScreen = { overlayRoute = "ota" },
+                        onExportDiagBundle = { viewModel.exportDiagnosticBundle() },
+                        onExportBackup = { viewModel.exportBackup() },
+                        onRestoreBackup = { viewModel.restoreBackup(it) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (useLiquidGlassBar) {
+        Api33LiquidScaffold(
+            state = state,
+            tabs = tabs,
+            currentTab = currentTab,
+            showBottomBar = overlayRoute.isEmpty(),
+            snackbarHostState = snackbarHostState,
+            onSelectTab = { currentTab = it },
+            content = mainContent
+        )
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            mainContent(Modifier)
+
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
+            )
+
+            if (overlayRoute.isEmpty()) {
+                if (state.prefs.floatingDock) {
+                    DualStyleBottomBar(
+                        tabs = tabs,
+                        selectedIndex = currentTab,
+                        floatingPill = true,
+                        onSelect = { currentTab = it },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                } else {
+                    NavigationBar(
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            NavigationBarItem(
+                                selected = currentTab == index,
+                                onClick = { currentTab = index },
+                                icon = {
+                                    BadgedBox(
+                                        badge = {
+                                            if (tab.badgeCount > 0) {
+                                                Badge { Text(tab.badgeCount.toString()) }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(tab.icon, contentDescription = tab.label)
+                                    }
+                                },
+                                label = { Text(tab.label) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun Api33LiquidScaffold(
+    state: MirageUiState,
+    tabs: List<BottomTabItem>,
+    currentTab: Int,
+    showBottomBar: Boolean,
+    snackbarHostState: SnackbarHostState,
+    onSelectTab: (Int) -> Unit,
+    content: @Composable (Modifier) -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val bgColor = palette.canvas
+    val liquidBackdrop = rememberLayerBackdrop {
+        drawRect(bgColor)
+        drawContent()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        content(Modifier.layerBackdrop(liquidBackdrop))
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
+        )
+
+        if (showBottomBar) {
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                .let { inset -> if (inset != 0.dp) 8.dp + inset else 24.dp }
+            FloatingBottomBar(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .padding(start = 24.dp, end = 24.dp, bottom = navBottom),
+                selectedIndex = currentTab,
+                onSelected = onSelectTab,
+                backdrop = liquidBackdrop,
+                tabsCount = tabs.size,
+                isBlurEnabled = state.prefs.liquidGlassEnabled && state.prefs.blurEnabled,
+            ) { activateTab ->
+                tabs.forEachIndexed { index, tab ->
+                    FloatingBottomBarItem(
+                        selected = currentTab == index,
+                        onClick = { activateTab(index) },
+                        modifier = Modifier.defaultMinSize(minWidth = 72.dp)
+                    ) {
+                        val iconContent: @Composable () -> Unit = {
+                            top.yukonga.miuix.kmp.basic.Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                            )
+                        }
+                        if (tab.badgeCount > 0) {
+                            top.yukonga.miuix.kmp.basic.BadgedBox(
+                                badge = {
+                                    top.yukonga.miuix.kmp.basic.Badge(
+                                        containerColor = if (index == 2) palette.crimson else MiuixTheme.colorScheme.primaryContainer,
+                                        contentColor = if (index == 2) Color.White else MiuixTheme.colorScheme.onPrimaryContainer
+                                    ) {
+                                        top.yukonga.miuix.kmp.basic.Text(tab.badgeCount.toString())
+                                    }
+                                }
+                            ) { iconContent() }
+                        } else {
+                            iconContent()
+                        }
+                        top.yukonga.miuix.kmp.basic.Text(
+                            text = tab.label,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Visible
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
