@@ -446,9 +446,9 @@ fun ThemeSettingsScreen(
                             GroupDivider()
                             MirageSliderRow(
                                 title = "卡片表面不透明度",
-                                subtitle = "降低透明度可透出更多背景壁纸层次",
+                                subtitle = "调至 0% 可实现 FinaSU 风格全透明无边框通透视觉",
                                 value = prefs.wallpaperCardOpacity,
-                                valueRange = 0.35f..1.0f,
+                                valueRange = 0.0f..1.0f,
                                 valueText = "${(prefs.wallpaperCardOpacity * 100).roundToInt()}%",
                                 onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperCardOpacity = v) } }
                             )

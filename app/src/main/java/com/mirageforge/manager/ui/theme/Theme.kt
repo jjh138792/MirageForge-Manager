@@ -338,7 +338,7 @@ fun MirageTheme(
                         else -> m3Scheme.surfaceContainerLowest
                     }
                     if (prefs.wallpaperEnabled && prefs.wallpaperPath.isNotBlank()) {
-                        base.copy(alpha = prefs.wallpaperCardOpacity.coerceIn(0.35f, 1f))
+                        base.copy(alpha = prefs.wallpaperCardOpacity.coerceIn(0f, 1f))
                     } else {
                         base
                     }

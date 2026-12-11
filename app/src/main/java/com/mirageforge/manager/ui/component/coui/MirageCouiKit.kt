@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -234,7 +235,11 @@ fun CouiTopBarCircleButton(
     backdrop: CouiBackdrop? = null,
     content: @Composable () -> Unit,
 ) {
-    if (Build.VERSION.SDK_INT >= 34 && backdrop != null && LocalCouiCapabilities.current.fab) {
+    val palette = LocalMiragePalette.current
+    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+    val wpAlpha = if (hasWallpaper) palette.wallpaperCardOpacity.coerceIn(0.14f, 0.92f) else 1f
+
+    if (Build.VERSION.SDK_INT >= 34 && backdrop != null && LocalCouiCapabilities.current.topBarButtons) {
         val renderer = remember {
             runCatching { CouiFloatingRenderer.standalone() }.getOrElse { error ->
                 Log.w("MirageCouiKit", "Unable to initialize COUI toolbar renderer", error)
@@ -243,13 +248,20 @@ fun CouiTopBarCircleButton(
         }
         if (renderer != null) {
             val style = CouiTopAppBarButtonDefaults.style(CouiTheme.isDark)
+            val opticalStyle = if (!hasWallpaper) style else style.copy(material = { capsule ->
+                val material = style.material(capsule)
+                material.copy(
+                    firstColor = material.firstColor.copy(alpha = material.firstColor.alpha * wpAlpha),
+                    secondColor = material.secondColor.copy(alpha = material.secondColor.alpha * wpAlpha),
+                )
+            })
             TopAppBarButton(
                 modifier = modifier,
                 onClick = onClick,
                 enabled = enabled,
                 backdrop = backdrop,
                 renderer = renderer,
-                style = style,
+                style = opticalStyle,
             ) {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
                     content()
@@ -261,6 +273,16 @@ fun CouiTopBarCircleButton(
 
     val source = remember { MutableInteractionSource() }
     val theme = CouiTheme.colorScheme
+    val circleBg = if (hasWallpaper) {
+        (if (CouiTheme.isDark) Color(0xFF1E222B) else Color.White).copy(alpha = wpAlpha.coerceIn(0.14f, 0.85f))
+    } else {
+        theme.container
+    }
+    val rimBorder = if (hasWallpaper) {
+        Modifier.border(0.9.dp, Color.White.copy(alpha = if (CouiTheme.isDark) 0.28f else 0.55f), CircleShape)
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .size(44.dp)
@@ -271,7 +293,8 @@ fun CouiTopBarCircleButton(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(theme.container)
+                .background(circleBg)
+                .then(rimBorder)
                 .couiButtonFeedback(interactionSource = source, enabled = enabled),
             contentAlignment = Alignment.Center,
         ) {
@@ -441,11 +464,16 @@ private fun CouiFloatingCapsule(
 ) {
     val dark = CouiTheme.isDark
     val density = LocalDensity.current
+    val palette = LocalMiragePalette.current
+    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+    val wpOpacity = if (hasWallpaper) palette.wallpaperCardOpacity.coerceIn(0.14f, 1f) else 1f
     val style = CouiNavigationBarDefaults.transparentActionStyle(dark)
     val base = style.material
     val material = base.copy(
         index = 1,
         extension = with(density) { 4.dp.roundToPx() },
+        firstColor = base.firstColor.copy(alpha = base.firstColor.alpha * wpOpacity),
+        secondColor = base.secondColor.copy(alpha = base.secondColor.alpha * wpOpacity),
     )
     val contour = LocalCouiContourGlowEnabled.current
     val shadow = style.shadow.copy(
@@ -564,13 +592,24 @@ private fun CouiStaticCapsule(
                 ItemSpacing * (tabs.size - 1) +
                 BarHorizontalPadding * 2
             ).coerceAtMost(maxWidth)
+        val palette = LocalMiragePalette.current
+        val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+        val barColor = if (hasWallpaper) {
+            CouiTheme.colorScheme.card.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.16f, 0.94f))
+        } else {
+            CouiTheme.colorScheme.card
+        }
         Surface(
             modifier = Modifier
                 .width(width)
-                .height(BarHeight),
+                .height(BarHeight)
+                .then(
+                    if (hasWallpaper) Modifier.border(0.8.dp, Color.White.copy(alpha = if (CouiTheme.isDark) 0.24f else 0.50f), CouiCapsuleShape)
+                    else Modifier
+                ),
             shape = CouiCapsuleShape,
-            color = CouiTheme.colorScheme.card,
-            shadowElevation = if (floating) 8.dp else 0.dp,
+            color = barColor,
+            shadowElevation = if (floating && !hasWallpaper) 8.dp else 0.dp,
         ) {
             CouiNavRow(
                 tabs = tabs,
@@ -733,8 +772,15 @@ fun MirageCouiActionButton(
             null
         }
     }
+    val palette = LocalMiragePalette.current
+    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    val surface = if (enabled) colors.surface else colors.disabledSurface
+    val rawSurface = if (enabled) colors.surface else colors.disabledSurface
+    val surface = if (hasWallpaper && style != CouiButtonStyle.Primary) {
+        rawSurface.copy(alpha = (rawSurface.alpha * palette.wallpaperCardOpacity.coerceIn(0.18f, 1f)).coerceIn(0.12f, 1f))
+    } else {
+        rawSurface
+    }
     val foreground = when {
         !enabled -> colors.disabledContent
         style == CouiButtonStyle.Primary && surface.alpha >= 0.99f &&
@@ -1026,7 +1072,7 @@ fun MirageSearchBar(
     val surfaceColor = if (palette.isCoui) {
         val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
         if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
-            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.45f, 1f))
+            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.10f, 1f))
         } else {
             base
         }

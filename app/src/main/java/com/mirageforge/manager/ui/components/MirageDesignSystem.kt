@@ -339,7 +339,7 @@ fun MirageGroupCard(
     val bgColor = if (palette.isCoui) {
         val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
         if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
-            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.35f, 1f))
+            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0f, 1f))
         } else {
             base
         }
@@ -735,7 +735,13 @@ fun DualStyleHeroStatusCard(
 ) {
     val palette = LocalMiragePalette.current
     if (palette.isMiuix || palette.isCoui) {
-        val bg = if (active) palette.heroGreenBg else palette.amber.copy(alpha = 0.16f)
+        val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+        val baseBg = if (active) palette.heroGreenBg else palette.amber.copy(alpha = 0.16f)
+        val bg = if (hasWallpaper) {
+            baseBg.copy(alpha = (baseBg.alpha * palette.wallpaperCardOpacity).coerceIn(0f, 0.90f))
+        } else {
+            baseBg
+        }
         val fg = if (active) palette.heroGreenFg else palette.amber
         val shape = if (palette.isCoui) CouiPageDefaults.shape else RoundedCornerShape(20.dp)
         val source = remember { MutableInteractionSource() }
@@ -768,54 +774,53 @@ fun DualStyleHeroStatusCard(
                     onClick = onClick
                 )
         ) {
-            Canvas(
+            Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(116.dp)
-                    .offset(x = 18.dp, y = 14.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                val r = size.minDimension * 0.44f
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.5f
-                drawCircle(
-                    color = fg.copy(alpha = 0.72f),
-                    radius = r,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 16f)
-                )
-                val p = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(cx - r * 0.42f, cy + r * 0.02f)
-                    lineTo(cx - r * 0.10f, cy + r * 0.34f)
-                    lineTo(cx + r * 0.46f, cy - r * 0.28f)
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(if (hasWallpaper) fg.copy(alpha = 0.90f) else fg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = if (palette.isDark) Color(0xFF101318) else Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
-                drawPath(
-                    path = p,
-                    color = fg.copy(alpha = 0.72f),
-                    style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-            }
-
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = palette.textPrimary
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        maxLines = 2
+                    )
+                    if (badgeText.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = fg
+                        )
+                    }
+                }
             }
         }
     } else {
@@ -1060,7 +1065,12 @@ fun TacticalCard(
         palette.isMiuix -> RoundedCornerShape(18.dp)
         else -> RoundedCornerShape(22.dp)
     }
-    val defaultBg = if (palette.isCoui) CouiPageDefaults.themeColors(CouiTheme.isDark).card else palette.cardBg
+    val defaultBg = if (palette.isCoui) {
+        val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
+        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0f, 1f))
+        } else base
+    } else palette.cardBg
     val borderMod = if (borderColor != null) {
         Modifier.border(1.dp, borderColor, shape)
     } else if (!palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled) {
