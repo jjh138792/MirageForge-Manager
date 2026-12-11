@@ -90,7 +90,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import com.itos.coui.effect.couiButtonFeedback
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
@@ -98,7 +99,6 @@ import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
 import com.mirageforge.manager.ui.component.coui.MirageCouiFab
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
-import com.mirageforge.manager.ui.component.coui.LocalMirageCouiBackdrop
 import com.mirageforge.manager.ui.components.MirageSecondaryButton
 
 private enum class TemplateCategory(val title: String, val icon: ImageVector) {
@@ -165,34 +165,31 @@ fun TemplatesScreen(
             val listState = rememberLazyListState()
             var expandedTplId by remember { mutableStateOf<String?>(null) }
             val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
-            val fabExpanded by remember {
-                var lastIdx = 0
-                var lastOff = 0
+            var fabExpanded by remember { mutableStateOf(true) }
+            LaunchedEffect(listState, thresholdPx) {
+                var lastIdx = listState.firstVisibleItemIndex
+                var lastOff = listState.firstVisibleItemScrollOffset
                 var deltaAcc = 0f
-                var exp = true
-                derivedStateOf {
-                    val idx = listState.firstVisibleItemIndex
-                    val off = listState.firstVisibleItemScrollOffset
-                    val d = if (idx == lastIdx) (off - lastOff).toFloat() else if (idx > lastIdx) 90f else -90f
-                    deltaAcc = (deltaAcc + d).coerceIn(-thresholdPx, thresholdPx)
-                    lastIdx = idx
-                    lastOff = off
-                    if (idx == 0) {
-                        exp = true
-                        deltaAcc = 0f
-                    } else if (exp && deltaAcc >= thresholdPx) {
-                        exp = false
-                        deltaAcc = 0f
-                    } else if (!exp && deltaAcc <= -thresholdPx) {
-                        exp = true
-                        deltaAcc = 0f
+                snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+                    .collect { (idx, off) ->
+                        val d = if (idx == lastIdx) (off - lastOff).toFloat() else if (idx > lastIdx) 90f else -90f
+                        deltaAcc = (deltaAcc + d).coerceIn(-thresholdPx, thresholdPx)
+                        lastIdx = idx
+                        lastOff = off
+                        if (idx == 0) {
+                            fabExpanded = true
+                            deltaAcc = 0f
+                        } else if (fabExpanded && deltaAcc >= thresholdPx) {
+                            fabExpanded = false
+                            deltaAcc = 0f
+                        } else if (!fabExpanded && deltaAcc <= -thresholdPx) {
+                            fabExpanded = true
+                            deltaAcc = 0f
+                        }
                     }
-                    exp
-                }
             }
 
-            val parentBackdrop = LocalMirageCouiBackdrop.current
-            val listBackdrop = if (palette.isCoui) rememberCouiBackdrop(parent = parentBackdrop) else null
+            val listBackdrop = if (palette.isCoui) rememberCouiBackdrop() else null
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
