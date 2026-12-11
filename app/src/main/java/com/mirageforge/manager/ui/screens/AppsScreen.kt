@@ -74,6 +74,10 @@ import com.mirageforge.manager.ui.components.GroupDivider
 import com.mirageforge.manager.ui.components.LargePageHeader
 import com.mirageforge.manager.ui.components.MirageGroupCard
 import com.mirageforge.manager.ui.components.LiquidPrimaryButton
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
+import com.mirageforge.manager.ui.components.MirageSecondaryButton
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.components.StatusPill
 import com.mirageforge.manager.ui.components.TacticalCard
@@ -445,8 +449,13 @@ private fun AppDetailEditorScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
+                if (palette.isCoui) {
+                    CouiTopBarBackButton(onClick = onBack)
+                    Spacer(modifier = Modifier.width(6.dp))
+                } else {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
+                    }
                 }
                 InstalledAppIcon(pkg = app.pkg, size = 34.dp)
                 Spacer(modifier = Modifier.width(10.dp))
@@ -509,25 +518,134 @@ private fun AppDetailEditorScreen(
                 }
             }
 
-            // 2. 选择本应用绑定的硬件模板（含原生环境）
+            // 2. 选择本应用绑定的硬件模板（折叠选择，借鉴 FinaSU SuperUser / TemplateConfig）
             item {
-                TacticalCard {
-                    Text("为本应用分配硬件模板", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            FilterChip(
-                                selected = draft.tplId.isBlank(),
-                                onClick = { draft = draft.copy(tplId = "") },
-                                label = { Text("原生环境 (0 改动卸载)", style = MaterialTheme.typography.labelSmall) }
+                var templatePickerExpanded by remember { mutableStateOf(false) }
+                val selectedTemplate = templates.find { it.id == draft.tplId }
+                val selectedTitle = if (draft.tplId.isBlank()) {
+                    "原生环境 (0 改动卸载)"
+                } else {
+                    selectedTemplate?.name?.ifBlank { draft.tplId } ?: draft.tplId
+                }
+                val selectedDesc = if (draft.tplId.isBlank()) {
+                    "不注入任何硬件伪装，保持真实设备指纹"
+                } else {
+                    listOfNotNull(
+                        selectedTemplate?.let { "${it.brand} ${it.model}".trim() }?.takeIf { it.isNotBlank() },
+                        selectedTemplate?.socModel?.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ").ifBlank { "点击展开切换硬件模板" }
+                }
+                MirageGroupCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { templatePickerExpanded = !templatePickerExpanded }
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("为本应用分配硬件模板", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = selectedTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = selectedDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        items(templates) { tpl ->
-                            FilterChip(
-                                selected = draft.tplId == tpl.id,
-                                onClick = { draft = draft.copy(tplId = tpl.id) },
-                                label = { Text(tpl.name.ifBlank { tpl.id }, style = MaterialTheme.typography.labelSmall) }
-                            )
+                        Icon(
+                            imageVector = if (templatePickerExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (templatePickerExpanded) "收起模板列表" else "展开模板列表",
+                            tint = palette.textSecondary
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = templatePickerExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            GroupDivider()
+                            val nativeSelected = draft.tplId.isBlank()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (nativeSelected) palette.accentContainer.copy(alpha = 0.55f) else androidx.compose.ui.graphics.Color.Transparent)
+                                    .clickable {
+                                        draft = draft.copy(tplId = "")
+                                        templatePickerExpanded = false
+                                    }
+                                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "原生环境 (0 改动卸载)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (nativeSelected) palette.accent else palette.textPrimary
+                                    )
+                                    Text(
+                                        text = "不对本应用启用任何硬件拓扑伪装",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textMuted
+                                    )
+                                }
+                                if (nativeSelected) {
+                                    Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            templates.forEach { tpl ->
+                                GroupDivider()
+                                val isSel = draft.tplId == tpl.id
+                                val sub = listOf(
+                                    "${tpl.brand} ${tpl.model}".trim(),
+                                    tpl.socModel.ifBlank { tpl.hardware }
+                                ).filter { it.isNotBlank() }.joinToString(" · ")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(if (isSel) palette.accentContainer.copy(alpha = 0.55f) else androidx.compose.ui.graphics.Color.Transparent)
+                                        .clickable {
+                                            draft = draft.copy(tplId = tpl.id)
+                                            templatePickerExpanded = false
+                                        }
+                                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                        Text(
+                                            text = tpl.name.ifBlank { tpl.id },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isSel) palette.accent else palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (sub.isNotBlank()) {
+                                            Text(
+                                                text = sub,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    if (isSel) {
+                                        Icon(Icons.Rounded.Check, contentDescription = null, tint = palette.accent, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -541,7 +659,8 @@ private fun AppDetailEditorScreen(
                         Text("一键场景预设（仅作用于本应用）", style = MaterialTheme.typography.labelMedium, color = palette.accent)
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
+                            MirageSecondaryButton(
+                                text = "极致隐匿",
                                 onClick = {
                                     draft = draft.copy(
                                         build = true, propMode = "mount_ns", cowProp = false,
@@ -551,8 +670,9 @@ private fun AppDetailEditorScreen(
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("极致隐匿", style = MaterialTheme.typography.labelSmall) }
-                            OutlinedButton(
+                            )
+                            MirageSecondaryButton(
+                                text = "游戏高刷",
                                 onClick = {
                                     draft = draft.copy(
                                         build = true, propMode = "cow", cowProp = true,
@@ -563,8 +683,9 @@ private fun AppDetailEditorScreen(
                                     fpsInput = "120"
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("游戏高刷", style = MaterialTheme.typography.labelSmall) }
-                            OutlinedButton(
+                            )
+                            MirageSecondaryButton(
+                                text = "全量伪装",
                                 onClick = {
                                     draft = draft.copy(
                                         build = true, propMode = "cow", cowProp = true,
@@ -574,7 +695,7 @@ private fun AppDetailEditorScreen(
                                     )
                                 },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("全量伪装", style = MaterialTheme.typography.labelSmall) }
+                            )
                         }
                     }
                 }

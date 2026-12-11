@@ -81,6 +81,22 @@ import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.components.StatusPill
 import com.mirageforge.manager.ui.components.TacticalCard
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import com.itos.coui.effect.couiButtonFeedback
+import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
+import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
+import com.mirageforge.manager.ui.component.coui.MirageCouiFab
+import com.mirageforge.manager.ui.components.MirageSecondaryButton
 
 private enum class TemplateCategory(val title: String, val icon: ImageVector) {
     SYSTEM("系统属性与 Build", Icons.Rounded.PhoneAndroid),
@@ -143,163 +159,280 @@ fun TemplatesScreen(
             )
         } else {
             val templates = state.templateList
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 112.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    LargePageHeader(
-                        title = "模板",
-                        subtitle = "${templates.size} 套全息硬件拓扑",
-                        trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        showOnlineHub = true
-                                        if (state.hubTemplates.isEmpty()) onSyncOnlineHub(null)
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.CloudDownload, contentDescription = "在线模板", tint = palette.textSecondary)
-                                }
-                                IconButton(onClick = { showTransferModal = true }) {
-                                    Icon(Icons.Rounded.Terminal, contentDescription = "导入与炼金", tint = palette.textSecondary)
-                                }
-                                IconButton(
-                                    onClick = {
-                                        isEditingExisting = false
-                                        editingTemplate = DeviceTemplate(
-                                            id = "tpl_${System.currentTimeMillis() % 100000}",
-                                            name = "新建全息模板"
-                                        )
-                                    }
-                                ) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "新建模板", tint = palette.accent)
-                                }
-                            }
-                        }
-                    )
-                }
-
-                if (templates.isEmpty()) {
-                    item {
-                        MirageGroupCard {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("模板库为空", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                                Text(
-                                    text = "点击右上角云端图标拉取在线旗舰机型，或点击终端图标解析 build.prop / 克隆本机。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                            }
-                        }
+            val listState = rememberLazyListState()
+            var expandedTplId by remember { mutableStateOf<String?>(null) }
+            val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
+            val fabExpanded by remember {
+                var lastIdx = 0
+                var lastOff = 0
+                var deltaAcc = 0f
+                var exp = true
+                derivedStateOf {
+                    val idx = listState.firstVisibleItemIndex
+                    val off = listState.firstVisibleItemScrollOffset
+                    val d = if (idx == lastIdx) (off - lastOff).toFloat() else if (idx > lastIdx) 90f else -90f
+                    deltaAcc = (deltaAcc + d).coerceIn(-thresholdPx, thresholdPx)
+                    lastIdx = idx
+                    lastOff = off
+                    if (idx == 0) {
+                        exp = true
+                        deltaAcc = 0f
+                    } else if (exp && deltaAcc >= thresholdPx) {
+                        exp = false
+                        deltaAcc = 0f
+                    } else if (!exp && deltaAcc <= -thresholdPx) {
+                        exp = true
+                        deltaAcc = 0f
                     }
-                } else {
-                    // KSU Module-style clean cards with hairline divider & compact bottom action bar
-                    items(templates, key = { it.id }) { tpl ->
-                        val boundCount = state.appRoutes.values.count { it.tplId == tpl.id }
-                        val subtitleLine = listOf(
-                            "${tpl.brand} ${tpl.model}".trim(),
-                            tpl.socModel.ifBlank { tpl.hardware }
-                        ).filter { it.isNotBlank() }.joinToString(" · ")
-                        val specLine = listOf(
-                            tpl.glRenderer.take(26),
-                            "${tpl.ramGb}GB ${tpl.ddrType}".trim(),
-                            if (tpl.maxRefreshRate > 0) "${tpl.maxRefreshRate}Hz" else "",
-                            if (tpl.release.isNotBlank()) "Android ${tpl.release}" else ""
-                        ).filter { it.isNotBlank() }.joinToString(" · ")
+                    exp
+                }
+            }
 
-                        MirageGroupCard {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        isEditingExisting = true
-                                        editingTemplate = tpl
-                                    }
-                                    .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 12.dp)
-                            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 132.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        LargePageHeader(
+                            title = "模板",
+                            subtitle = "${templates.size} 套全息硬件拓扑",
+                            trailing = {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                        Text(
-                                            text = tpl.name.ifBlank { tpl.id },
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    if (palette.isCoui) {
+                                        CouiTopBarCircleButton(
+                                            onClick = {
+                                                showOnlineHub = true
+                                                if (state.hubTemplates.isEmpty()) onSyncOnlineHub(null)
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.CloudDownload, contentDescription = "在线模板")
+                                        }
+                                        CouiTopBarCircleButton(onClick = { showTransferModal = true }) {
+                                            Icon(Icons.Rounded.Terminal, contentDescription = "导入与炼金")
+                                        }
+                                    } else {
+                                        IconButton(
+                                            onClick = {
+                                                showOnlineHub = true
+                                                if (state.hubTemplates.isEmpty()) onSyncOnlineHub(null)
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.CloudDownload, contentDescription = "在线模板", tint = palette.textSecondary)
+                                        }
+                                        IconButton(onClick = { showTransferModal = true }) {
+                                            Icon(Icons.Rounded.Terminal, contentDescription = "导入与炼金", tint = palette.textSecondary)
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    if (templates.isEmpty()) {
+                        item {
+                            MirageGroupCard {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("模板库为空", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                                    Text(
+                                        text = "点击右上角云端图标拉取在线旗舰机型，点击终端图标解析 build.prop，或点击右下角按钮新建模板。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // 借鉴 FinaSU ModuleItemCard / ModuleCoui：顶部胶囊标签 + 点击折叠详情 + COUI 质感动作条
+                        items(templates, key = { it.id }) { tpl ->
+                            val boundCount = state.appRoutes.values.count { it.tplId == tpl.id }
+                            val isExpanded = expandedTplId == tpl.id
+                            val subtitleLine = listOf(
+                                "${tpl.brand} ${tpl.model}".trim(),
+                                tpl.socModel.ifBlank { tpl.hardware }
+                            ).filter { it.isNotBlank() }.joinToString(" · ")
+
+                            MirageGroupCard {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { expandedTplId = if (isExpanded) null else tpl.id }
+                                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)
+                                ) {
+                                    @OptIn(ExperimentalLayoutApi::class)
+                                    FlowRow(
+                                        modifier = Modifier.padding(bottom = 8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        StatusPill(
+                                            label = if (boundCount > 0) "生效 $boundCount" else "待命",
+                                            color = if (boundCount > 0) palette.emerald else palette.textMuted,
+                                            showDot = boundCount > 0
                                         )
-                                        if (subtitleLine.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = subtitleLine,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.textMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                        if (tpl.ramGb > 0) {
+                                            StatusPill(
+                                                label = "${tpl.ramGb}GB ${tpl.ddrType}".trim(),
+                                                color = palette.accent,
+                                                showDot = false
+                                            )
+                                        }
+                                        if (tpl.maxRefreshRate > 0) {
+                                            StatusPill(
+                                                label = "${tpl.maxRefreshRate}Hz",
+                                                color = palette.amber,
+                                                showDot = false
+                                            )
+                                        }
+                                        if (tpl.release.isNotBlank()) {
+                                            StatusPill(
+                                                label = "Android ${tpl.release}",
+                                                color = palette.textSecondary,
+                                                showDot = false
                                             )
                                         }
                                     }
-                                    StatusPill(
-                                        label = if (boundCount > 0) "生效 $boundCount" else "待命",
-                                        color = if (boundCount > 0) palette.emerald else palette.textMuted,
-                                        showDot = boundCount > 0
-                                    )
-                                }
 
-                                if (specLine.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = specLine,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-
-                            GroupDivider()
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        isEditingExisting = true
-                                        editingTemplate = tpl
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                            Text(
+                                                text = tpl.name.ifBlank { tpl.id },
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (subtitleLine.isNotBlank()) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = subtitleLine,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Icon(
+                                            imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                            contentDescription = if (isExpanded) "收起" else "展开",
+                                            tint = palette.textMuted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
                                     }
-                                ) {
-                                    Text("编辑", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                                }
-                                TextButton(onClick = { activeAppsTpl = tpl }) {
-                                    Text("生效应用 ($boundCount)", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                                }
-                                Spacer(modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = {
-                                        val code = onEncodeShareCode(tpl)
-                                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("template_share", code))
-                                        onShowToast("已复制 mf:// 模板分享码到剪贴板！")
+
+                                    AnimatedVisibility(visible = isExpanded) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 10.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            if (tpl.glRenderer.isNotBlank()) {
+                                                Text(
+                                                    text = "GPU 渲染器: ${tpl.glRenderer}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textSecondary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (tpl.fingerprint.isNotBlank()) {
+                                                Text(
+                                                    text = "指纹: ${tpl.fingerprint}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
-                                ) {
-                                    Icon(Icons.Rounded.Share, contentDescription = "复制分享码", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { onDeleteTemplate(tpl.id) }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "删除模板", tint = palette.crimson, modifier = Modifier.size(18.dp))
+
+                                GroupDivider()
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LiquidPrimaryButton(
+                                        text = "编辑",
+                                        icon = Icons.Rounded.Edit,
+                                        onClick = {
+                                            isEditingExisting = true
+                                            editingTemplate = tpl
+                                        }
+                                    )
+                                    MirageSecondaryButton(
+                                        text = "应用 ($boundCount)",
+                                        onClick = { activeAppsTpl = tpl }
+                                    )
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = {
+                                            val code = onEncodeShareCode(tpl)
+                                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("template_share", code))
+                                            onShowToast("已复制 mf:// 模板分享码到剪贴板！")
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = "复制分享码", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { onDeleteTemplate(tpl.id) }) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "删除模板", tint = palette.crimson, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                if (palette.isCoui) {
+                    MirageCouiFab(
+                        onClick = {
+                            isEditingExisting = false
+                            editingTemplate = DeviceTemplate(
+                                id = "tpl_${System.currentTimeMillis() % 100000}",
+                                name = "新建全息模板"
+                            )
+                        },
+                        expanded = fabExpanded,
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = "新建模板") },
+                        label = "新建模板",
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 104.dp)
+                    )
+                } else {
+                    LiquidPrimaryButton(
+                        text = if (fabExpanded) "新建模板" else "",
+                        icon = Icons.Rounded.Add,
+                        onClick = {
+                            isEditingExisting = false
+                            editingTemplate = DeviceTemplate(
+                                id = "tpl_${System.currentTimeMillis() % 100000}",
+                                name = "新建全息模板"
+                            )
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 104.dp)
+                    )
                 }
             }
         }

@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,7 @@ import com.mirageforge.manager.ui.MirageViewModel
 import com.mirageforge.manager.ui.component.FloatingBottomBar
 import com.mirageforge.manager.ui.component.FloatingBottomBarItem
 import com.mirageforge.manager.ui.component.coui.CouiFloatingBottomBar
+import com.mirageforge.manager.ui.component.coui.LocalMirageCouiBackdrop
 import com.mirageforge.manager.ui.components.BottomTabItem
 import com.mirageforge.manager.ui.components.DualStyleBottomBar
 import com.mirageforge.manager.ui.components.MirageCanvasBackdrop
@@ -248,7 +250,9 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
         palette.isCoui -> {
             val couiBackdrop = rememberCouiBackdrop()
             Box(modifier = Modifier.fillMaxSize()) {
-                mainContent(Modifier.couiBackdrop(couiBackdrop))
+                CompositionLocalProvider(LocalMirageCouiBackdrop provides couiBackdrop) {
+                    mainContent(Modifier.couiBackdrop(couiBackdrop))
+                }
 
                 SnackbarHost(
                     hostState = snackbarHostState,

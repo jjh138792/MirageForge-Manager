@@ -52,6 +52,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.mirageforge.manager.ui.components.MirageSliderRow
+import com.mirageforge.manager.ui.components.PreferenceRow
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -95,6 +107,31 @@ fun ThemeSettingsScreen(
     onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
 ) {
     val palette = LocalMiragePalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pickWallpaperLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dest = File(context.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+                        context.filesDir.listFiles()?.filter {
+                            it.name.startsWith("custom_wallpaper_") && it.name != dest.name
+                        }?.forEach { it.delete() }
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        dest.absolutePath
+                    }.getOrNull()
+                }
+                if (!savedPath.isNullOrBlank()) {
+                    onUpdatePrefs { it.copy(wallpaperEnabled = true, wallpaperPath = savedPath) }
+                }
+            }
+        }
+    }
     val isCoui = palette.isCoui
     val isMiuix = palette.isMiuix
     val isDark = palette.isDark
@@ -295,6 +332,14 @@ fun ThemeSettingsScreen(
                             )
                         }
                     }
+                } else if (isCoui) {
+                    GroupDivider()
+                    PreferenceSwitchRow(
+                        title = "COUI 17 轮廓高光与光学聚光灯",
+                        subtitle = "Android 13+ 为按钮与交互控件启用动态轮廓光晕与按压聚光",
+                        checked = prefs.liquidGlassEnabled,
+                        onCheckedChange = { v -> onUpdatePrefs { it.copy(liquidGlassEnabled = v) } }
+                    )
                 } else {
                     GroupDivider()
                     PreferenceSwitchRow(
@@ -303,6 +348,70 @@ fun ThemeSettingsScreen(
                         checked = prefs.liquidGlassEnabled,
                         onCheckedChange = { v -> onUpdatePrefs { it.copy(liquidGlassEnabled = v) } }
                     )
+                }
+            }
+        }
+
+        // 5.5 Custom Wallpaper & Layering (borrowed from FinaSU WallpaperCoui)
+        item { GroupCategoryLabel("自定义壁纸与背景层次") }
+        item {
+            MirageGroupCard {
+                PreferenceSwitchRow(
+                    title = "启用自定义应用壁纸",
+                    subtitle = if (isCoui) "开启后悬浮胶囊与按钮将实时折射壁纸背景" else "为管理器全局背景铺设自定义图片与景深",
+                    icon = Icons.Rounded.Wallpaper,
+                    checked = prefs.wallpaperEnabled,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(wallpaperEnabled = v) } }
+                )
+                AnimatedVisibility(visible = prefs.wallpaperEnabled) {
+                    Column {
+                        GroupDivider()
+                        PreferenceRow(
+                            title = if (prefs.wallpaperPath.isNotBlank()) "更换壁纸图片" else "选择壁纸图片",
+                            subtitle = if (prefs.wallpaperPath.isNotBlank()) "已应用本地壁纸" else "从相册或文件管理器选取图片",
+                            icon = Icons.Rounded.Image,
+                            onClick = { pickWallpaperLauncher.launch("image/*") }
+                        )
+                        if (prefs.wallpaperPath.isNotBlank()) {
+                            GroupDivider()
+                            PreferenceRow(
+                                title = "清除自定义壁纸",
+                                subtitle = "移除当前背景图并恢复纯色画布",
+                                icon = Icons.Rounded.Delete,
+                                onClick = {
+                                    runCatching { File(prefs.wallpaperPath).delete() }
+                                    onUpdatePrefs { it.copy(wallpaperEnabled = false, wallpaperPath = "") }
+                                }
+                            )
+                            GroupDivider()
+                            MirageSliderRow(
+                                title = "壁纸模糊强度",
+                                subtitle = "Android 12+ 实时高斯模糊半径",
+                                value = prefs.wallpaperBlur,
+                                valueRange = 0f..40f,
+                                valueText = "${prefs.wallpaperBlur.roundToInt()} dp",
+                                onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperBlur = v) } }
+                            )
+                            GroupDivider()
+                            MirageSliderRow(
+                                title = "壁纸暗角遮罩",
+                                subtitle = "确保文字与图标清晰可读",
+                                value = prefs.wallpaperDim,
+                                valueRange = 0f..0.85f,
+                                valueText = "${(prefs.wallpaperDim * 100).roundToInt()}%",
+                                onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperDim = v) } }
+                            )
+                            GroupDivider()
+                            MirageSliderRow(
+                                title = "卡片表面不透明度",
+                                subtitle = "降低透明度可透出更多背景壁纸层次",
+                                value = prefs.wallpaperCardOpacity,
+                                valueRange = 0.35f..1.0f,
+                                valueText = "${(prefs.wallpaperCardOpacity * 100).roundToInt()}%",
+                                onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperCardOpacity = v) } }
+                            )
+                        }
+                    }
                 }
             }
         }

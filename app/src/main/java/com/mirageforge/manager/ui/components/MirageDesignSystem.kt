@@ -98,6 +98,22 @@ import com.mirageforge.manager.ui.component.coui.rememberCouiMenuHeightModifier
 import com.mirageforge.manager.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.mirageforge.manager.ui.component.material.trackPressPosition
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.itos.coui.button.CouiButtonStyle
+import com.mirageforge.manager.ui.component.coui.MirageCouiActionButton
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class BottomTabItem(
     val label: String,
@@ -176,6 +192,51 @@ fun LargePageHeader(
 @Composable
 fun MirageCanvasBackdrop() {
     val palette = LocalMiragePalette.current
+    if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+        val wpBitmap by produceState<ImageBitmap?>(initialValue = null, palette.wallpaperPath) {
+            value = withContext(Dispatchers.IO) {
+                runCatching {
+                    val file = File(palette.wallpaperPath)
+                    if (!file.exists()) return@runCatching null
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.absolutePath, opts)
+                    val maxDim = maxOf(opts.outWidth, opts.outHeight)
+                    val sample = if (maxDim > 2160) (maxDim / 1080).coerceAtLeast(1) else 1
+                    BitmapFactory.decodeFile(
+                        file.absolutePath,
+                        BitmapFactory.Options().apply { inSampleSize = sample }
+                    )?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+        val bitmap = wpBitmap
+        if (bitmap != null) {
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (palette.wallpaperBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Modifier.blur(palette.wallpaperBlur.dp)
+                            } else {
+                                Modifier
+                            }
+                        )
+                )
+                if (palette.wallpaperDim > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = palette.wallpaperDim.coerceIn(0f, 0.9f)))
+                    )
+                }
+            }
+            return
+        }
+    }
     if (!palette.liquidGlassEnabled || palette.isMiuix || palette.isCoui) {
         Box(modifier = Modifier.fillMaxSize().background(palette.canvas))
         return
@@ -970,20 +1031,32 @@ fun LiquidPrimaryButton(
     enabled: Boolean = true
 ) {
     val palette = LocalMiragePalette.current
-    val shape = when {
-        palette.isCoui -> CouiCapsuleShape
-        palette.isMiuix -> RoundedCornerShape(14.dp)
-        else -> RoundedCornerShape(18.dp)
+    if (palette.isCoui) {
+        MirageCouiActionButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            style = CouiButtonStyle.Primary,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            val fg = LocalContentColor.current
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(text, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        return
     }
+    val shape = if (palette.isMiuix) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .clip(shape)
             .background(if (enabled) palette.accent else palette.textMuted.copy(alpha = 0.4f))
-            .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source, enabled = enabled) else Modifier)
             .clickable(
                 interactionSource = source,
-                indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = enabled,
                 onClick = onClick
             )
@@ -996,6 +1069,92 @@ fun LiquidPrimaryButton(
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun MirageSecondaryButton(
+    text: String,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val palette = LocalMiragePalette.current
+    if (palette.isCoui) {
+        MirageCouiActionButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            style = CouiButtonStyle.Secondary,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        ) {
+            val fg = LocalContentColor.current
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(text, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    } else {
+        OutlinedButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(if (palette.isMiuix) 12.dp else 18.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+fun MirageSliderRow(
+    title: String,
+    subtitle: String? = null,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    valueText: String,
+    onValueChange: (Float) -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                if (!subtitle.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textMuted)
+                }
+            }
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accent
+            )
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = palette.accent,
+                activeTrackColor = palette.accent
+            )
+        )
     }
 }
 

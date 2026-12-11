@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
+import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
 import com.itos.coui.theme.CouiPresets
 import com.itos.coui.theme.CouiTheme
@@ -64,6 +65,11 @@ data class MiragePalette(
     val liquidGlassEnabled: Boolean,
     val blurEnabled: Boolean,
     val hapticEnabled: Boolean,
+    val wallpaperEnabled: Boolean,
+    val wallpaperPath: String,
+    val wallpaperBlur: Float,
+    val wallpaperDim: Float,
+    val wallpaperCardOpacity: Float,
     val motionPreset: String,
     val motionDamping: Float,
     val motionStiffness: Float,
@@ -133,6 +139,11 @@ val LocalMiragePalette = staticCompositionLocalOf {
         liquidGlassEnabled = true,
         blurEnabled = true,
         hapticEnabled = true,
+        wallpaperEnabled = false,
+        wallpaperPath = "",
+        wallpaperBlur = 14f,
+        wallpaperDim = 0.42f,
+        wallpaperCardOpacity = 0.84f,
         motionPreset = "smooth",
         motionDamping = 0.76f,
         motionStiffness = 440f,
@@ -294,6 +305,11 @@ fun MirageTheme(
                 liquidGlassEnabled = prefs.liquidGlassEnabled,
                 blurEnabled = prefs.blurEnabled,
                 hapticEnabled = prefs.hapticEnabled,
+                wallpaperEnabled = prefs.wallpaperEnabled,
+                wallpaperPath = prefs.wallpaperPath,
+                wallpaperBlur = prefs.wallpaperBlur,
+                wallpaperDim = prefs.wallpaperDim,
+                wallpaperCardOpacity = prefs.wallpaperCardOpacity,
                 motionPreset = prefs.motionPreset,
                 motionDamping = damping,
                 motionStiffness = stiffness,
@@ -308,14 +324,21 @@ fun MirageTheme(
                     }
                     else -> if (amoled) Color.Black else m3Scheme.surfaceContainerLow
                 },
-                cardBg = when {
-                    isCoui -> if (couiNativeScheme != null) couiPreset.card else pageScheme.surfaceContainer
-                    isMiuix -> when {
-                        prefs.dynamicColor -> miuixScheme.surfaceContainer
-                        isDark -> Color(0xFF1C1C1E)
-                        else -> Color.White
+                cardBg = run {
+                    val base = when {
+                        isCoui -> if (couiNativeScheme != null) couiPreset.card else pageScheme.surfaceContainer
+                        isMiuix -> when {
+                            prefs.dynamicColor -> miuixScheme.surfaceContainer
+                            isDark -> Color(0xFF1C1C1E)
+                            else -> Color.White
+                        }
+                        else -> m3Scheme.surfaceContainerLowest
                     }
-                    else -> m3Scheme.surfaceContainerLowest
+                    if (prefs.wallpaperEnabled && prefs.wallpaperPath.isNotBlank()) {
+                        base.copy(alpha = prefs.wallpaperCardOpacity.coerceIn(0.35f, 1f))
+                    } else {
+                        base
+                    }
                 },
                 cardElevated = when {
                     isCoui -> if (couiNativeScheme != null) couiPreset.container else pageScheme.surfaceContainerHigh
@@ -405,7 +428,8 @@ fun MirageTheme(
                                 CouiTheme(darkTheme = isDark) {
                                     CompositionLocalProvider(
                                         LocalCouiDarkTheme provides isDark,
-                                        LocalCouiCapabilities provides couiCapabilities
+                                        LocalCouiCapabilities provides couiCapabilities,
+                                        LocalCouiContourGlowEnabled provides prefs.liquidGlassEnabled
                                     ) {
                                         content(isDark)
                                     }
@@ -414,7 +438,8 @@ fun MirageTheme(
                                 CouiTheme(darkTheme = isDark, colorScheme = customCouiScheme) {
                                     CompositionLocalProvider(
                                         LocalCouiDarkTheme provides isDark,
-                                        LocalCouiCapabilities provides couiCapabilities
+                                        LocalCouiCapabilities provides couiCapabilities,
+                                        LocalCouiContourGlowEnabled provides prefs.liquidGlassEnabled
                                     ) {
                                         content(isDark)
                                     }

@@ -78,6 +78,31 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
+import androidx.core.graphics.ColorUtils
+import com.itos.coui.button.CouiButtonColors
+import com.itos.coui.button.CouiButtonDefaults
+import com.itos.coui.button.CouiButtonStyle
+import com.itos.coui.effect.CouiContour
+import com.itos.coui.effect.CouiContourStyle
+import com.itos.coui.floatingactionbutton.CouiFabDefaults
+import com.itos.coui.floatingactionbutton.Fab
+import com.itos.coui.shape.CouiShape
 import com.itos.coui.R as CouiR
 import com.itos.coui.backdrop.CouiBackdrop
 import com.itos.coui.effect.CouiFloatingRenderer
@@ -634,5 +659,208 @@ private fun CouiNavRow(
                 )
             }
         }
+    }
+}
+
+
+val LocalMirageCouiBackdrop = staticCompositionLocalOf<CouiBackdrop?> { null }
+
+/**
+ * COUI 17 质感交互按钮：移植自 FinaSU ManagerActionButton
+ * 包含：弹簧触控位移缩放 + 实时聚光灯 + API 33+ CouiContour 轮廓光效 + 4.5 对比度守护
+ */
+@Composable
+fun MirageCouiActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    style: CouiButtonStyle = CouiButtonStyle.Secondary,
+    colors: CouiButtonColors = when (style) {
+        CouiButtonStyle.Primary -> CouiButtonDefaults.primaryColors()
+        CouiButtonStyle.Secondary -> CouiButtonDefaults.secondaryColors()
+        CouiButtonStyle.Transparent -> CouiButtonDefaults.transparentColors()
+    },
+    contentPadding: PaddingValues = PaddingValues(horizontal = CouiButtonDefaults.horizontalPadding, vertical = 4.dp),
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val motion = rememberCouiTouchMotion(enabled)
+    val press = rememberCouiPressMotion()
+    val dark = CouiTheme.isDark
+    val (lightInput, drawLight) = rememberCouiSpotlight(
+        interactive = enabled,
+        preset = when (style) {
+            CouiButtonStyle.Primary -> SpotlightPreset.OpaqueMedium1
+            CouiButtonStyle.Secondary -> SpotlightPreset.OpaqueMedium2
+            CouiButtonStyle.Transparent -> SpotlightPreset.TransparentMedium1
+        },
+        dark = dark,
+    )
+    val contourGlow = LocalCouiContourGlowEnabled.current
+    val contour = remember(style, contourGlow) {
+        if (contourGlow && Build.VERSION.SDK_INT >= 33) {
+            CouiContour(style = CouiContourStyle.Button)
+        } else {
+            null
+        }
+    }
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
+    val surface = if (enabled) colors.surface else colors.disabledSurface
+    val foreground = when {
+        !enabled -> colors.disabledContent
+        style == CouiButtonStyle.Primary && surface.alpha == 1f &&
+            ColorUtils.calculateContrast(colors.content.toArgb(), surface.toArgb()) < 4.5 -> {
+            val onAccent = CouiTheme.colorScheme.onAccent
+            when {
+                ColorUtils.calculateContrast(onAccent.toArgb(), surface.toArgb()) >= 4.5 -> onAccent
+                ColorUtils.calculateContrast(Color.Black.toArgb(), surface.toArgb()) >= 4.5 -> Color.Black
+                else -> Color.White
+            }
+        }
+        else -> colors.content
+    }
+    Row(
+        modifier = modifier
+            .defaultMinSize(minWidth = CouiButtonDefaults.minHeight, minHeight = CouiButtonDefaults.minHeight)
+            .graphicsLayer {
+                scaleX = motion.scaleX.value + press.scale.value - 1f
+                scaleY = motion.scaleY.value + press.scale.value - 1f
+                translationX = motion.translationX.value
+                translationY = motion.translationY.value
+            }
+            .couiTouchMotion(motion, enabled)
+            .couiPressMotion(press, enabled)
+            .then(lightInput)
+            .clip(CouiButtonDefaults.shape)
+            .drawWithContent {
+                drawRect(surface)
+                if (Build.VERSION.SDK_INT >= 33 && contour != null) {
+                    val alpha = when (style) {
+                        CouiButtonStyle.Primary -> if (dark) (if (enabled) .25f else .05f) else .3f
+                        CouiButtonStyle.Secondary -> if (dark) (if (enabled) .1f else .03f) else (if (enabled) .8f else .24f)
+                        CouiButtonStyle.Transparent -> if (dark) (if (enabled) .15f else .045f) else (if (enabled) .5f else .15f)
+                    }
+                    val inner = when (style) {
+                        CouiButtonStyle.Primary -> if (enabled) .1f else if (dark) .06f else .04f
+                        CouiButtonStyle.Secondary -> if (dark) .01f else .05f
+                        CouiButtonStyle.Transparent -> .01f
+                    }
+                    paint.shader = contour.shader(
+                        size,
+                        density,
+                        size.minDimension / 2f,
+                        if (size.width == size.height) 2f else 1f,
+                        Color.Transparent,
+                        inner,
+                        alpha,
+                        1f,
+                        (if (style == CouiButtonStyle.Primary) 2.5f else 3f) * density,
+                    )
+                    drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+                }
+                drawContent()
+                drawLight?.invoke(this)
+            }
+            .couiButtonFeedback(dark, source, enabled)
+            .combinedClickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(contentPadding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides foreground) {
+            content()
+        }
+    }
+}
+
+/**
+ * COUI 17 悬浮动作按钮：移植自 FinaSU ManagerFloatingActionButton
+ * API 34+ 自动启用 CouiFloatingRenderer 光学前景折射；API 31-33 平滑降级。
+ */
+@Composable
+fun MirageCouiFab(
+    onClick: () -> Unit,
+    expanded: Boolean,
+    icon: @Composable () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+) {
+    val labelStart = 48.dp
+    val labelEnd = 16.dp
+    val labelLayout = rememberTextMeasurer().measure(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        overflow = TextOverflow.Clip,
+        softWrap = false,
+        maxLines = 1,
+    )
+    val labelWidth = with(LocalDensity.current) { labelLayout.size.width.toDp() }
+    val width by animateDpAsState(
+        targetValue = if (expanded) labelStart + labelWidth + labelEnd else size,
+        label = "COUI FAB width",
+    )
+    val shape = remember(size) { CouiShape(size / 2, cornerWeight = 2f) }
+    val buttonModifier = modifier.width(width).height(size)
+
+    val content: @Composable () -> Unit = {
+        Box(Modifier.fillMaxSize().semantics { contentDescription = label }) {
+            Box(
+                Modifier.width(56.dp).fillMaxHeight().clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) { icon() }
+            CouiFabLabel(labelLayout, Modifier.fillMaxSize().padding(start = labelStart, end = labelEnd))
+        }
+    }
+
+    val backdrop = LocalMirageCouiBackdrop.current
+    if (Build.VERSION.SDK_INT >= 34 && backdrop != null) {
+        val renderer = remember {
+            runCatching { CouiFloatingRenderer.standalone() }.getOrElse { error ->
+                Log.w("MirageCouiFab", "Unable to initialize COUI FAB renderer", error)
+                null
+            }
+        }
+        if (renderer != null) {
+            Fab(
+                modifier = buttonModifier,
+                backdrop = backdrop,
+                renderer = renderer,
+                onClick = onClick,
+                shape = shape,
+                foregroundComposition = true,
+                content = content,
+            )
+            return
+        }
+    }
+
+    val source = remember { MutableInteractionSource() }
+    Box(
+        modifier = buttonModifier
+            .clip(shape)
+            .background(CouiTheme.colorScheme.controlAccent)
+            .couiButtonFeedback(interactionSource = source)
+            .clickable(source, null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides CouiFabDefaults.contentColor, content = content)
+    }
+}
+
+@Composable
+private fun CouiFabLabel(layout: TextLayoutResult, modifier: Modifier) {
+    val color = LocalContentColor.current
+    Canvas(modifier.clipToBounds()) {
+        val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - layout.size.width
+        drawText(layout, color = color, topLeft = Offset(start, (size.height - layout.size.height) / 2f))
     }
 }

@@ -16,10 +16,15 @@ data class UiPreferences(
     val customHue: Float = 217f,
     val customSaturation: Float = 0.85f,
     val customLightness: Float = 0.56f,
-    val liquidGlassEnabled: Boolean = true,  // Independent optical glass effect layer
+    val liquidGlassEnabled: Boolean = true,  // Independent optical glass / COUI contour glow effect layer
     val glassOpacity: Float = 0.72f,
     val blurEnabled: Boolean = true,
     val floatingDock: Boolean = true,        // Floating frosted pill dock vs classic docked bar
+    val wallpaperEnabled: Boolean = false,
+    val wallpaperPath: String = "",
+    val wallpaperBlur: Float = 14f,
+    val wallpaperDim: Float = 0.42f,
+    val wallpaperCardOpacity: Float = 0.84f,
     val motionPreset: String = "smooth",     // "jelly" | "smooth" | "snappy" | "reduced"
     val hapticEnabled: Boolean = true,
     val language: String = "auto",           // "auto" | "zh-CN" | "zh-TW" | "en-US"
@@ -50,6 +55,11 @@ class AppPreferences(context: Context) {
         glassOpacity = prefs.getFloat("glass_opacity", 0.72f).coerceIn(0.45f, 0.98f),
         blurEnabled = prefs.getBoolean("blur_enabled", true),
         floatingDock = prefs.getBoolean("floating_dock", true),
+        wallpaperEnabled = prefs.getBoolean("wallpaper_enabled", false),
+        wallpaperPath = prefs.getString("wallpaper_path", "") ?: "",
+        wallpaperBlur = prefs.getFloat("wallpaper_blur", 14f).coerceIn(0f, 40f),
+        wallpaperDim = prefs.getFloat("wallpaper_dim", 0.42f).coerceIn(0f, 0.85f),
+        wallpaperCardOpacity = prefs.getFloat("wallpaper_card_opacity", 0.84f).coerceIn(0.35f, 1.0f),
         motionPreset = prefs.getString("motion_preset", "smooth") ?: "smooth",
         hapticEnabled = prefs.getBoolean("haptic_enabled", true),
         language = prefs.getString("language", "auto") ?: "auto",
@@ -77,6 +87,11 @@ class AppPreferences(context: Context) {
             .putFloat("glass_opacity", next.glassOpacity)
             .putBoolean("blur_enabled", next.blurEnabled)
             .putBoolean("floating_dock", next.floatingDock)
+            .putBoolean("wallpaper_enabled", next.wallpaperEnabled)
+            .putString("wallpaper_path", next.wallpaperPath)
+            .putFloat("wallpaper_blur", next.wallpaperBlur)
+            .putFloat("wallpaper_dim", next.wallpaperDim)
+            .putFloat("wallpaper_card_opacity", next.wallpaperCardOpacity)
             .putString("motion_preset", next.motionPreset)
             .putBoolean("haptic_enabled", next.hapticEnabled)
             .putString("language", next.language)
