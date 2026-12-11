@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -97,6 +98,11 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
 import com.mirageforge.manager.ui.component.coui.MirageCouiFab
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.mirageforge.manager.ui.component.coui.MirageEmptyState
+import com.mirageforge.manager.ui.component.coui.MirageSearchBar
+import com.mirageforge.manager.ui.components.miragePressScale
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.mirageforge.manager.ui.components.MirageSecondaryButton
@@ -161,7 +167,19 @@ fun TemplatesScreen(
                 }
             )
         } else {
-            val templates = state.templateList
+            val allTemplates = state.templateList
+            var searchQuery by remember { mutableStateOf("") }
+            val templates = remember(allTemplates, searchQuery) {
+                val q = searchQuery.trim().lowercase()
+                if (q.isEmpty()) allTemplates
+                else allTemplates.filter { tpl ->
+                    tpl.name.lowercase().contains(q) ||
+                        tpl.id.lowercase().contains(q) ||
+                        tpl.brand.lowercase().contains(q) ||
+                        tpl.model.lowercase().contains(q) ||
+                        tpl.socModel.lowercase().contains(q)
+                }
+            }
             val listState = rememberLazyListState()
             var expandedTplId by remember { mutableStateOf<String?>(null) }
             val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
@@ -190,12 +208,22 @@ fun TemplatesScreen(
             }
 
             val listBackdrop = if (palette.isCoui) rememberCouiBackdrop() else null
+            val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
+                    overscrollEffect = rememberMirageOverscrollEffect(),
                     state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (listBackdrop != null) Modifier.couiBackdrop(listBackdrop) else Modifier),
+                        .then(
+                            if (listBackdrop != null) {
+                                Modifier
+                                    .couiBackdrop(listBackdrop)
+                                    .background(if (hasWallpaper) Color.Transparent else palette.canvas)
+                            } else {
+                                Modifier
+                            }
+                        ),
                     contentPadding = PaddingValues(bottom = 132.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -238,37 +266,71 @@ fun TemplatesScreen(
                         )
                     }
 
+                    if (allTemplates.isNotEmpty()) {
+                        item(key = "tpl_search_bar") {
+                            MirageSearchBar(
+                                query = searchQuery,
+                                onQueryChange = { searchQuery = it },
+                                placeholder = "搜索模板名称、品牌、型号或芯片..."
+                            )
+                        }
+                    }
+
                     if (templates.isEmpty()) {
-                        item {
-                            MirageGroupCard {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text("模板库为空", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                                    Text(
-                                        text = "点击右上角云端图标拉取在线旗舰机型，点击终端图标解析 build.prop，或点击右下角按钮新建模板。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary
-                                    )
+                        item(key = "tpl_empty_state") {
+                            MirageEmptyState(
+                                icon = Icons.Rounded.Memory,
+                                title = if (allTemplates.isEmpty()) "模板库为空" else "未找到匹配模板",
+                                subtitle = if (allTemplates.isEmpty()) {
+                                    "可从云端旗舰库一键拉取，或解析 build.prop、点击右下角按钮新建全息硬件模板。"
+                                } else {
+                                    "尝试更换关键词或清空搜索条件。"
+                                },
+                                action = {
+                                    if (allTemplates.isEmpty()) {
+                                        LiquidPrimaryButton(
+                                            text = "打开在线旗舰模板库",
+                                            icon = Icons.Rounded.CloudDownload,
+                                            onClick = {
+                                                showOnlineHub = true
+                                                if (state.hubTemplates.isEmpty()) onSyncOnlineHub(null)
+                                            }
+                                        )
+                                    } else {
+                                        MirageSecondaryButton(
+                                            text = "清空搜索",
+                                            onClick = { searchQuery = "" }
+                                        )
+                                    }
                                 }
-                            }
+                            )
                         }
                     } else {
-                        // 借鉴 FinaSU ModuleItemCard / ModuleCoui：顶部胶囊标签 + 点击折叠详情 + COUI 质感动作条
-                        items(templates, key = { it.id }) { tpl ->
+                        // 借鉴 FinaSU ModuleItemCard / CouiCardFrame：按压缩放 + 顶部胶囊标签 + 点击折叠详情 + COUI 质感动作条
+                        itemsIndexed(
+                            items = templates,
+                            key = { idx, tpl -> "${idx}_${tpl.id.ifBlank { tpl.name }}" }
+                        ) { _, tpl ->
                             val boundCount = state.appRoutes.values.count { it.tplId == tpl.id }
-                            val isExpanded = expandedTplId == tpl.id
+                            val cardKey = tpl.id.ifBlank { tpl.name }
+                            val isExpanded = expandedTplId == cardKey
+                            val cardInteraction = remember { MutableInteractionSource() }
                             val subtitleLine = listOf(
                                 "${tpl.brand} ${tpl.model}".trim(),
                                 tpl.socModel.ifBlank { tpl.hardware }
                             ).filter { it.isNotBlank() }.joinToString(" · ")
 
-                            MirageGroupCard {
+                            MirageGroupCard(
+                                modifier = Modifier.miragePressScale(cardInteraction, pressedScale = 0.985f)
+                            ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { expandedTplId = if (isExpanded) null else tpl.id }
+                                        .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = cardInteraction, list = true) else Modifier)
+                                        .clickable(
+                                            interactionSource = cardInteraction,
+                                            indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current
+                                        ) { expandedTplId = if (isExpanded) null else cardKey }
                                         .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)
                                 ) {
                                     @OptIn(ExperimentalLayoutApi::class)

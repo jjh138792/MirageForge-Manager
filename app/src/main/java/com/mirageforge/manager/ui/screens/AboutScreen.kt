@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -94,6 +95,7 @@ fun AboutScreen(
     }
 
     LazyColumn(
+        overscrollEffect = rememberMirageOverscrollEffect(),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 112.dp)
     ) {

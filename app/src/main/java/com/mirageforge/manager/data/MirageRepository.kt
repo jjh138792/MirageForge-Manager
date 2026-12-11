@@ -60,8 +60,9 @@ class MirageRepository(
                     json.decodeFromString(StateSnapshot.serializer(), rawCli)
                 }.getOrNull()
                 if (parsed != null) {
+                    val norm = parsed.normalizeTemplateIds()
                     val liveRt = fetchLiveRuntimeStatus()
-                    return@runCatching if (liveRt != null) parsed.copy(runtimeStatus = liveRt) else parsed
+                    return@runCatching if (liveRt != null) norm.copy(runtimeStatus = liveRt) else norm
                 }
             }
             val configText = readRootFile("/data/adb/mirage_forge/config.json")
@@ -80,13 +81,21 @@ class MirageRepository(
                         )
                     }.getOrNull()
                 } ?: base.runtimeStatus
-                return@runCatching base.copy(autoSpoof = auto, runtimeStatus = rt)
+                return@runCatching base.normalizeTemplateIds().copy(autoSpoof = auto, runtimeStatus = rt)
             }
             throw IllegalStateException(
                 rawCli.takeIf { it.isNotBlank() } ?: "无法读取 MirageForge 配置，请检查模块安装与 Root 授权"
             )
         }
     }
+
+
+    private fun StateSnapshot.normalizeTemplateIds(): StateSnapshot =
+        copy(
+            templates = templates.mapValues { (key, tpl) ->
+                if (tpl.id.isBlank()) tpl.copy(id = key) else tpl
+            }
+        )
 
     private suspend fun fetchLiveRuntimeStatus(): Map<String, RuntimeStatusEntry>? {
         val resp = ipc.rpc("status.get", "{}")

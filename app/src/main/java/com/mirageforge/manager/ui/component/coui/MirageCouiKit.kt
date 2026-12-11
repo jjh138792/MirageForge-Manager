@@ -86,7 +86,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -94,7 +93,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.core.graphics.ColorUtils
 import com.itos.coui.button.CouiButtonColors
 import com.itos.coui.button.CouiButtonDefaults
 import com.itos.coui.button.CouiButtonStyle
@@ -129,6 +127,36 @@ import com.itos.coui.topappbar.TopAppBarButton
 import com.mirageforge.manager.R
 import com.mirageforge.manager.ui.components.BottomTabItem
 import com.mirageforge.manager.ui.coui.LocalCouiCapabilities
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.OverscrollEffect
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.scroll.rememberCouiOverscrollEffect
+import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 
 private val BarHeight = 52.dp
 private val ItemHeight = 52.dp
@@ -206,7 +234,7 @@ fun CouiTopBarCircleButton(
     backdrop: CouiBackdrop? = null,
     content: @Composable () -> Unit,
 ) {
-    if (Build.VERSION.SDK_INT >= 34 && backdrop != null) {
+    if (Build.VERSION.SDK_INT >= 34 && backdrop != null && LocalCouiCapabilities.current.fab) {
         val renderer = remember {
             runCatching { CouiFloatingRenderer.standalone() }.getOrElse { error ->
                 Log.w("MirageCouiKit", "Unable to initialize COUI toolbar renderer", error)
@@ -709,12 +737,12 @@ fun MirageCouiActionButton(
     val surface = if (enabled) colors.surface else colors.disabledSurface
     val foreground = when {
         !enabled -> colors.disabledContent
-        style == CouiButtonStyle.Primary && surface.alpha == 1f &&
-            ColorUtils.calculateContrast(colors.content.toArgb(), surface.toArgb()) < 4.5 -> {
+        style == CouiButtonStyle.Primary && surface.alpha >= 0.99f &&
+            mirageContrastRatio(surface, colors.content) < 4.5 -> {
             val onAccent = CouiTheme.colorScheme.onAccent
             when {
-                ColorUtils.calculateContrast(onAccent.toArgb(), surface.toArgb()) >= 4.5 -> onAccent
-                ColorUtils.calculateContrast(Color.Black.toArgb(), surface.toArgb()) >= 4.5 -> Color.Black
+                mirageContrastRatio(surface, onAccent) >= 4.5 -> onAccent
+                mirageContrastRatio(surface, Color.Black) >= 4.5 -> Color.Black
                 else -> Color.White
             }
         }
@@ -735,7 +763,7 @@ fun MirageCouiActionButton(
             .clip(CouiButtonDefaults.shape)
             .drawWithContent {
                 drawRect(surface)
-                if (Build.VERSION.SDK_INT >= 33 && contour != null) {
+                if (Build.VERSION.SDK_INT >= 33 && contour != null && size.width > 1f && size.height > 1f) {
                     val alpha = when (style) {
                         CouiButtonStyle.Primary -> if (dark) (if (enabled) .25f else .05f) else .3f
                         CouiButtonStyle.Secondary -> if (dark) (if (enabled) .1f else .03f) else (if (enabled) .8f else .24f)
@@ -746,18 +774,23 @@ fun MirageCouiActionButton(
                         CouiButtonStyle.Secondary -> if (dark) .01f else .05f
                         CouiButtonStyle.Transparent -> .01f
                     }
-                    paint.shader = contour.shader(
-                        size,
-                        density,
-                        size.minDimension / 2f,
-                        if (size.width == size.height) 2f else 1f,
-                        Color.Transparent,
-                        inner,
-                        alpha,
-                        1f,
-                        (if (style == CouiButtonStyle.Primary) 2.5f else 3f) * density,
-                    )
-                    drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+                    val shader = runCatching {
+                        contour.shader(
+                            size,
+                            density,
+                            size.minDimension / 2f,
+                            if (size.width == size.height) 2f else 1f,
+                            Color.Transparent,
+                            inner,
+                            alpha,
+                            1f,
+                            (if (style == CouiButtonStyle.Primary) 2.5f else 3f) * density,
+                        )
+                    }.getOrNull()
+                    if (shader != null) {
+                        paint.shader = shader
+                        drawIntoCanvas { it.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint) }
+                    }
                 }
                 drawContent()
                 drawLight?.invoke(this)
@@ -862,5 +895,254 @@ private fun CouiFabLabel(layout: TextLayoutResult, modifier: Modifier) {
     Canvas(modifier.clipToBounds()) {
         val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - layout.size.width
         drawText(layout, color = color, topLeft = Offset(start, (size.height - layout.size.height) / 2f))
+    }
+}
+
+/**
+ * 统一弹性越界滚动：COUI 17 模式下启用原生 ColorOS 阻尼回弹，其他流派保持默认。
+ */
+@Composable
+fun rememberMirageOverscrollEffect(): OverscrollEffect? {
+    val palette = LocalMiragePalette.current
+    return if (palette.isCoui) rememberCouiOverscrollEffect() else rememberOverscrollEffect()
+}
+
+/**
+ * COUI 17 悬浮胶囊提示条：移植自 FinaSU CouiSnackBarHost
+ */
+@Composable
+fun CouiSnackBarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    val data = hostState.currentSnackbarData
+    var message by remember { mutableStateOf("") }
+    var actionLabel by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(data) {
+        if (data == null) return@LaunchedEffect
+        message = data.visuals.message
+        actionLabel = data.visuals.actionLabel
+    }
+    val colors = CouiTheme.colorScheme
+    AnimatedVisibility(
+        visible = data != null,
+        modifier = modifier.fillMaxWidth(),
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+    ) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Row(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .widthIn(max = 480.dp)
+                    .clip(CouiPageDefaults.shape)
+                    .background(colors.onSurface)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    text = message,
+                    style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
+                    color = colors.surface,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                actionLabel?.let { label ->
+                    Text(
+                        text = label,
+                        style = rememberCouiTextStyle(CouiTextKind.ItemSummary),
+                        color = colors.controlAccent,
+                        modifier = Modifier.clickable { data?.performAction() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * COUI 17 极简线性加载条：移植自 FinaSU CouiLinearProgressIndicator
+ */
+@Composable
+fun CouiLinearProgressIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = CouiTheme.colorScheme.accent,
+    trackColor: Color = CouiTheme.colorScheme.container,
+) {
+    val transition = rememberInfiniteTransition(label = "couiLinearProgress")
+    val shift by transition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1400, easing = LinearEasing),
+        ),
+        label = "couiLinearProgressShift",
+    )
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate },
+    ) {
+        val radius = CornerRadius(size.height / 2f)
+        drawRoundRect(color = trackColor, cornerRadius = radius)
+        val segment = size.width * 0.3f
+        clipRect {
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(x = shift * size.width, y = 0f),
+                size = Size(width = segment, height = size.height),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
+private fun mirageContrastRatio(bg: Color, fg: Color): Double {
+    val l1 = bg.luminance().toDouble()
+    val l2 = fg.luminance().toDouble()
+    val lighter = maxOf(l1, l2)
+    val darker = minOf(l1, l2)
+    return (lighter + 0.05) / (darker + 0.05)
+}
+
+/**
+ * 借鉴 FinaSU WallpaperSearchField / COUI SearchBar 的轻量胶囊搜索栏
+ */
+@Composable
+fun MirageSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalMiragePalette.current
+    val shape = when {
+        palette.isCoui -> CouiPageDefaults.shape
+        palette.isMiuix -> RoundedCornerShape(16.dp)
+        else -> RoundedCornerShape(28.dp)
+    }
+    val surfaceColor = if (palette.isCoui) {
+        val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
+        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.45f, 1f))
+        } else {
+            base
+        }
+    } else {
+        palette.cardBg
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(46.dp)
+            .clip(shape)
+            .background(surfaceColor)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Search,
+            contentDescription = null,
+            tint = palette.textMuted,
+            modifier = Modifier.size(19.dp),
+        )
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.Search) else MaterialTheme.typography.bodyMedium,
+                    color = palette.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = (if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.Search) else MaterialTheme.typography.bodyMedium)
+                    .copy(color = palette.textPrimary),
+                cursorBrush = SolidColor(palette.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(palette.textMuted.copy(alpha = 0.14f))
+                    .clickable { onQueryChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "清空",
+                    tint = palette.textSecondary,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 借鉴 FinaSU ManagerEmptyState 的空状态占位视图
+ */
+@Composable
+fun MirageEmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    action: (@Composable () -> Unit)? = null,
+) {
+    val palette = LocalMiragePalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp, vertical = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(palette.accentContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(30.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = title,
+            style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.ItemTitle) else MaterialTheme.typography.titleMedium,
+            color = palette.textPrimary,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = subtitle,
+            style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.ItemSummary) else MaterialTheme.typography.bodySmall,
+            color = palette.textMuted,
+            textAlign = TextAlign.Center,
+        )
+        if (action != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            action()
+        }
     }
 }

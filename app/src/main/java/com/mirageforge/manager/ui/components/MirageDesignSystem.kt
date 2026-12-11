@@ -97,6 +97,9 @@ import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.switch.CouiSwitchDefaults
 import com.itos.coui.switch.Switch as CouiSwitch
 import com.itos.coui.theme.CouiTheme
+import com.itos.coui.slider.Slider as CouiSlider
+import com.itos.coui.text.CouiTextKind
+import com.itos.coui.text.rememberCouiTextStyle
 import com.mirageforge.manager.domain.FlightStageSummary
 import com.mirageforge.manager.ui.component.coui.CouiNextIcon
 import com.mirageforge.manager.ui.component.coui.CouiPopupIcon
@@ -302,7 +305,7 @@ fun GroupCategoryLabel(text: String) {
     val palette = LocalMiragePalette.current
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
+        style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.GroupTitle) else MaterialTheme.typography.labelMedium,
         color = when {
             palette.isCoui -> CouiTheme.colorScheme.onSurfaceVariant
             palette.isMiuix -> palette.textMuted
@@ -501,14 +504,14 @@ fun PreferenceRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.ItemTitle) else MaterialTheme.typography.titleMedium,
                 color = palette.textPrimary
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.ItemSummary) else MaterialTheme.typography.bodySmall,
                     color = palette.textMuted
                 )
             }
@@ -517,7 +520,7 @@ fun PreferenceRow(
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = trailingText,
-                style = MaterialTheme.typography.bodySmall,
+                style = if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.ItemValue) else MaterialTheme.typography.bodySmall,
                 color = palette.textMuted
             )
         }
@@ -1213,15 +1216,26 @@ fun MirageSliderRow(
                 color = palette.accent
             )
         }
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = palette.accent,
-                activeTrackColor = palette.accent
+        val clamped = value.coerceIn(valueRange.start, valueRange.endInclusive)
+        if (palette.isCoui) {
+            CouiSlider(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                value = clamped,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                dark = CouiTheme.isDark,
             )
-        )
+        } else {
+            Slider(
+                value = clamped,
+                onValueChange = onValueChange,
+                valueRange = valueRange,
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.accent,
+                    activeTrackColor = palette.accent
+                )
+            )
+        }
     }
 }
 

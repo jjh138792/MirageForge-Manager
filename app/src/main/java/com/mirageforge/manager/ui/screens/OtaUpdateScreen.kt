@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -251,6 +252,7 @@ fun OtaUpdateScreen(
         }
 
         LazyColumn(
+        overscrollEffect = rememberMirageOverscrollEffect(),
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)

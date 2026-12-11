@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
@@ -64,6 +68,7 @@ import com.mirageforge.manager.ui.MirageViewModel
 import com.mirageforge.manager.ui.component.FloatingBottomBar
 import com.mirageforge.manager.ui.component.FloatingBottomBarItem
 import com.mirageforge.manager.ui.component.coui.CouiFloatingBottomBar
+import com.mirageforge.manager.ui.component.coui.CouiSnackBarHost
 import com.mirageforge.manager.ui.component.coui.LocalMirageCouiBackdrop
 import com.mirageforge.manager.ui.components.BottomTabItem
 import com.mirageforge.manager.ui.components.DualStyleBottomBar
@@ -107,9 +112,24 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val pagerScope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var overlayRoute by rememberSaveable { mutableStateOf("") }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(pagerState.currentPage) {
+        if (currentTab != pagerState.currentPage) {
+            currentTab = pagerState.currentPage
+        }
+    }
+    val selectTab: (Int) -> Unit = { idx ->
+        val safeIdx = idx.coerceIn(0, 3)
+        currentTab = safeIdx
+        if (pagerState.currentPage != safeIdx) {
+            pagerScope.launch { pagerState.animateScrollToPage(safeIdx) }
+        }
+    }
 
     // Hierarchical system back gesture handling:
     // 1. Overlay (Probe / OTA / About) -> close overlay
@@ -118,7 +138,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
     BackHandler {
         when {
             overlayRoute.isNotEmpty() -> overlayRoute = ""
-            currentTab != 0 -> currentTab = 0
+            currentTab != 0 -> selectTab(0)
             else -> {
                 val now = System.currentTimeMillis()
                 if (now - lastBackPressMs < 2_000L) {
@@ -152,63 +172,29 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
         Box(modifier = contentMod.fillMaxSize()) {
             MirageCanvasBackdrop()
 
-            val navKey = if (overlayRoute.isNotEmpty()) overlayRoute else "tab_$currentTab"
             val dur = palette.motionDurationMs
 
-            AnimatedContent(
-                targetState = navKey,
-                modifier = Modifier.fillMaxSize(),
-                transitionSpec = {
-                    val isOverlay = targetState == "probe" || targetState == "ota" || targetState == "about"
-                    val wasOverlay = initialState == "probe" || initialState == "ota" || initialState == "about"
-                    val forward = when {
-                        isOverlay && !wasOverlay -> true
-                        !isOverlay && wasOverlay -> false
-                        else -> targetState > initialState
-                    }
-                    val enter = slideInHorizontally(tween(dur)) { w -> if (forward) w / 6 else -w / 6 } +
-                        fadeIn(tween(dur))
-                    val exit = slideOutHorizontally(tween(dur)) { w -> if (forward) -w / 8 else w / 8 } +
-                        fadeOut(tween((dur * 0.8f).toInt()))
-                    enter togetherWith exit
-                },
-                label = "rootNav"
-            ) { target ->
-                when (target) {
-                    "probe" -> FlightRadarScreen(
-                        state = state,
-                        onBack = { overlayRoute = "" },
-                        onToggleStream = { viewModel.toggleLiveStream() },
-                        onRefreshRadar = { viewModel.refreshRadar() },
-                        onClearLogs = { viewModel.clearLogs() },
-                        onCaptureProp = { pkg, k, v -> viewModel.captureHighValueProp(pkg, k, v) },
-                        onRunRedTeamAudit = { pkg -> viewModel.runRedTeamAudit(pkg) }
-                    )
-
-                    "ota" -> OtaUpdateScreen(
-                        initialOta = state.otaInfo,
-                        onBack = { overlayRoute = "" },
-                        onShowToast = { viewModel.showToast(it) }
-                    )
-
-                    "about" -> AboutScreen(
-                        onBack = { overlayRoute = "" }
-                    )
-
-                    "tab_0" -> OverviewScreen(
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                userScrollEnabled = overlayRoute.isEmpty(),
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (page) {
+                    0 -> OverviewScreen(
                         state = state,
                         onRefresh = { viewModel.refreshAll() },
                         onReconnect = { viewModel.bootstrap() },
                         onStartDaemon = { viewModel.startDaemon() },
                         onReloadDaemon = { viewModel.reloadDaemon() },
-                        onOpenApps = { currentTab = 1 },
-                        onOpenTemplates = { currentTab = 2 },
+                        onOpenApps = { selectTab(1) },
+                        onOpenTemplates = { selectTab(2) },
                         onOpenLogs = { overlayRoute = "probe" },
                         onOpenOta = { overlayRoute = "ota" },
                         onOpenAbout = { overlayRoute = "about" }
                     )
 
-                    "tab_1" -> AppsScreen(
+                    1 -> AppsScreen(
                         state = state,
                         onSaveRoute = { pkg, route -> viewModel.saveRoute(pkg, route) },
                         onRemoveRoute = { viewModel.removeRoute(it) },
@@ -217,7 +203,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         onBatchRemove = { pkgs -> viewModel.batchRemoveRoutes(pkgs) }
                     )
 
-                    "tab_2" -> TemplatesScreen(
+                    2 -> TemplatesScreen(
                         state = state,
                         onSaveTemplate = { viewModel.saveTemplate(it) },
                         onDeleteTemplate = { viewModel.deleteTemplate(it) },
@@ -243,6 +229,49 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                     )
                 }
             }
+
+            AnimatedContent(
+                targetState = overlayRoute,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val entering = targetState.isNotEmpty()
+                    val enter = slideInHorizontally(tween(dur)) { w -> if (entering) w / 4 else -w / 6 } + fadeIn(tween(dur))
+                    val exit = slideOutHorizontally(tween(dur)) { w -> if (entering) -w / 8 else w / 4 } + fadeOut(tween((dur * 0.8f).toInt()))
+                    enter togetherWith exit
+                },
+                label = "overlayNav"
+            ) { route ->
+                when (route) {
+                    "probe" -> Box(Modifier.fillMaxSize()) {
+                        MirageCanvasBackdrop()
+                        FlightRadarScreen(
+                            state = state,
+                            onBack = { overlayRoute = "" },
+                            onToggleStream = { viewModel.toggleLiveStream() },
+                            onRefreshRadar = { viewModel.refreshRadar() },
+                            onClearLogs = { viewModel.clearLogs() },
+                            onCaptureProp = { pkg, k, v -> viewModel.captureHighValueProp(pkg, k, v) },
+                            onRunRedTeamAudit = { pkg -> viewModel.runRedTeamAudit(pkg) }
+                        )
+                    }
+
+                    "ota" -> Box(Modifier.fillMaxSize()) {
+                        MirageCanvasBackdrop()
+                        OtaUpdateScreen(
+                            initialOta = state.otaInfo,
+                            onBack = { overlayRoute = "" },
+                            onShowToast = { viewModel.showToast(it) }
+                        )
+                    }
+
+                    "about" -> Box(Modifier.fillMaxSize()) {
+                        MirageCanvasBackdrop()
+                        AboutScreen(
+                            onBack = { overlayRoute = "" }
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -254,18 +283,18 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                     mainContent(Modifier.couiBackdrop(couiBackdrop))
                 }
 
-                SnackbarHost(
+                CouiSnackBarHost(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
+                        .padding(bottom = 100.dp)
                 )
 
                 if (overlayRoute.isEmpty()) {
                     CouiFloatingBottomBar(
                         tabs = tabs,
                         selectedIndex = currentTab,
-                        onSelect = { currentTab = it },
+                        onSelect = { selectTab(it) },
                         backdrop = couiBackdrop,
                         floating = state.prefs.floatingDock,
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -281,7 +310,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                 currentTab = currentTab,
                 showBottomBar = overlayRoute.isEmpty(),
                 snackbarHostState = snackbarHostState,
-                onSelectTab = { currentTab = it },
+                onSelectTab = { selectTab(it) },
                 content = mainContent
             )
         }
@@ -303,7 +332,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                             tabs = tabs,
                             selectedIndex = currentTab,
                             floatingPill = true,
-                            onSelect = { currentTab = it },
+                            onSelect = { selectTab(it) },
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     } else {
@@ -313,7 +342,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                             tabs.forEachIndexed { index, tab ->
                                 NavigationBarItem(
                                     selected = currentTab == index,
-                                    onClick = { currentTab = index },
+                                    onClick = { selectTab(index) },
                                     icon = {
                                         BadgedBox(
                                             badge = {

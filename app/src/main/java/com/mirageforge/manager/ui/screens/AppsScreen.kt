@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,7 +77,10 @@ import com.mirageforge.manager.ui.components.MirageGroupCard
 import com.mirageforge.manager.ui.components.LiquidPrimaryButton
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import com.itos.coui.checkbox.Checkbox as CouiCheckbox
+import androidx.compose.foundation.lazy.itemsIndexed
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
+import com.mirageforge.manager.ui.component.coui.MirageSearchBar
 import com.mirageforge.manager.ui.components.MirageSecondaryButton
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.components.StatusPill
@@ -187,32 +191,12 @@ fun AppsScreen(
                     }
                 )
 
-                // Modern KSU-style pill search bar
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    placeholder = { Text("搜索应用名称或包名...", style = MaterialTheme.typography.bodySmall, color = palette.textMuted) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.textMuted) },
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { query = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "清除", modifier = Modifier.size(16.dp), tint = palette.textMuted)
-                            }
-                        }
-                    } else null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(999.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = palette.cardBg,
-                        unfocusedContainerColor = palette.cardBg,
-                        focusedBorderColor = palette.accent,
-                        unfocusedBorderColor = palette.divider,
-                        focusedTextColor = palette.textPrimary,
-                        unfocusedTextColor = palette.textPrimary
-                    )
+                // 借鉴 FinaSU WallpaperSearchField / COUI SearchBar 的胶囊搜索栏
+                MirageSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "搜索应用名称或包名...",
+                    modifier = Modifier.padding(vertical = 4.dp)
                 )
 
                 LazyRow(
@@ -269,11 +253,12 @@ fun AppsScreen(
 
                 // KSU SuperUser-style clean grouped list
                 LazyColumn(
+        overscrollEffect = rememberMirageOverscrollEffect(),
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filteredApps, key = { it.pkg }) { app ->
+                    itemsIndexed(filteredApps, key = { idx, app -> "${idx}_${app.pkg}" }) { _, app ->
                         val route = routeMap[app.pkg]
                         val runtime = runtimeMap[app.pkg]
                         val checked = selectedPkgs.contains(app.pkg)
@@ -294,12 +279,18 @@ fun AppsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (batchMode) {
-                                    Checkbox(
-                                        checked = checked,
-                                        onCheckedChange = {
-                                            selectedPkgs = if (it) selectedPkgs + app.pkg else selectedPkgs - app.pkg
+                                    if (palette.isCoui) {
+                                        Box(modifier = Modifier.padding(end = 8.dp)) {
+                                            CouiCheckbox(checked = checked, enabled = true)
                                         }
-                                    )
+                                    } else {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = {
+                                                selectedPkgs = if (it) selectedPkgs + app.pkg else selectedPkgs - app.pkg
+                                            }
+                                        )
+                                    }
                                     Spacer(modifier = Modifier.width(4.dp))
                                 }
                                 InstalledAppIcon(pkg = app.pkg, size = 44.dp)
