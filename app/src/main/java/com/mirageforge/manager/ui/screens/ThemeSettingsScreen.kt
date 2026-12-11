@@ -95,6 +95,7 @@ fun ThemeSettingsScreen(
     onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
 ) {
     val palette = LocalMiragePalette.current
+    val isCoui = palette.isCoui
     val isMiuix = palette.isMiuix
     val isDark = palette.isDark
     val isAmoled = prefs.amoledPureBlack && isDark
@@ -109,7 +110,11 @@ fun ThemeSettingsScreen(
         item {
             LargePageHeader(
                 title = "主题设置",
-                subtitle = if (isMiuix) "Miuix · HyperOS 配色与材质" else "Material 3 Expressive 调色板引擎",
+                subtitle = when {
+                    isCoui -> "COUI 17 · FinaSU 光学玻璃与分段美学"
+                    isMiuix -> "Miuix · HyperOS 配色与材质"
+                    else -> "Material 3 Expressive 调色板引擎"
+                },
                 onBack = onBack
             )
         }
@@ -123,7 +128,7 @@ fun ThemeSettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 MiragePhonePreviewCard(
-                    isMiuix = isMiuix,
+                    uiStyle = prefs.uiStyle,
                     floatingDock = prefs.floatingDock,
                     paletteStyleName = paletteStyle.name,
                     colorSpecName = colorSpec.name
@@ -131,8 +136,24 @@ fun ThemeSettingsScreen(
             }
         }
 
+        // 1.5 UI Skin Selector (COUI 17 / Miuix / Material)
+        item { GroupCategoryLabel("界面流派 (UI Skin)") }
+        item {
+            MirageGroupCard {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    SegmentedOptionRow(
+                        options = listOf("coui" to "COUI 17", "miuix" to "Miuix", "material" to "Material"),
+                        selectedKey = prefs.uiStyle,
+                        onSelect = { style: String ->
+                            onUpdatePrefs { it.copy(uiStyle = style, floatingDock = style == "coui" || style == "miuix") }
+                        }
+                    )
+                }
+            }
+        }
+
         // 2. Material Mode: Real 2-Arc Material You Seed Color Swatches directly below phone mockup
-        if (!isMiuix) {
+        if (!isMiuix && !isCoui) {
             item { GroupCategoryLabel("强调色种子 (Seed Color)") }
             item {
                 SeedColorSwatchStrip(
@@ -179,14 +200,13 @@ fun ThemeSettingsScreen(
         }
 
         // 4. Color Engine Section — completely tailored per UI Style!
-        if (isMiuix) {
-            // Miuix flow: Monet Master Switch -> reveals Seed Color Swatches, PaletteStyle, ColorSpec!
-            item { GroupCategoryLabel("Miuix Monet 动态配色") }
+        if (isCoui || isMiuix) {
+            item { GroupCategoryLabel(if (isCoui) "COUI Monet 动态配色" else "Miuix Monet 动态配色") }
             item {
                 MirageGroupCard {
                     PreferenceSwitchRow(
                         title = "启用 Monet 动态配色",
-                        subtitle = "关闭时保持 HyperOS 纯净中性灰；开启后解锁种子色、调色板风格与色彩规范",
+                        subtitle = if (isCoui) "关闭时使用 COUI 17 原生预设色调；开启后解锁种子色与调色板引擎" else "关闭时保持 HyperOS 纯净中性灰；开启后解锁种子色、调色板风格与色彩规范",
                         checked = prefs.dynamicColor,
                         onCheckedChange = { v -> onUpdatePrefs { it.copy(dynamicColor = v) } }
                     )
@@ -233,14 +253,23 @@ fun ThemeSettingsScreen(
 
         // 5. Style-Exclusive Visuals & Bottom Bar (strictly hides the other style's exclusive controls!)
         item {
-            GroupCategoryLabel(if (isMiuix) "Miuix 专属材质与底栏" else "Material 专属质感与底栏")
+            GroupCategoryLabel(
+                when {
+                    isCoui -> "COUI 17 光学胶囊与底栏"
+                    isMiuix -> "Miuix 专属材质与底栏"
+                    else -> "Material 专属质感与底栏"
+                }
+            )
         }
         item {
             MirageGroupCard {
                 PreferenceSwitchRow(
-                    title = "悬浮液态玻璃底栏",
-                    subtitle = if (isMiuix) "HyperOS 悬浮药丸底栏（关闭切换为经典底栏）"
-                    else "在 Material 风格下也可开启悬浮液态玻璃底栏",
+                    title = if (isCoui) "COUI 悬浮光学胶囊底栏" else "悬浮液态玻璃底栏",
+                    subtitle = when {
+                        isCoui -> "Android 14+ 启用 COUI 实时光学折射胶囊；支持横向滑动切页"
+                        isMiuix -> "HyperOS 悬浮药丸底栏（关闭切换为经典底栏）"
+                        else -> "在 Material 风格下也可开启悬浮液态玻璃底栏"
+                    },
                     checked = prefs.floatingDock,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(floatingDock = v) } }
                 )
@@ -304,11 +333,13 @@ fun ThemeSettingsScreen(
 
 @Composable
 private fun MiragePhonePreviewCard(
-    isMiuix: Boolean,
+    uiStyle: String,
     floatingDock: Boolean,
     paletteStyleName: String,
     colorSpecName: String
 ) {
+    val isCoui = uiStyle == "coui"
+    val isMiuix = uiStyle == "miuix"
     val palette = LocalMiragePalette.current
     Surface(
         modifier = Modifier
@@ -338,15 +369,15 @@ private fun MiragePhonePreviewCard(
                         .fillMaxWidth()
                         .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isMiuix) palette.heroGreenBg else palette.accentContainer)
+                        .background(if (isMiuix || isCoui) palette.heroGreenBg else palette.accentContainer)
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = if (isMiuix) "Miuix" else "Material",
+                        text = when { isCoui -> "COUI 17"; isMiuix -> "Miuix"; else -> "Material" },
                         fontSize = 9.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isMiuix) palette.heroGreenFg else palette.onAccentContainer
+                        color = if (isMiuix || isCoui) palette.heroGreenFg else palette.onAccentContainer
                     )
                 }
                 // Mini Info Card

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.itos.coui.layout.CouiPageDefaults
 import androidx.compose.ui.unit.sp
 import com.mirageforge.manager.domain.IpcTransport
 import com.mirageforge.manager.ui.MirageUiState
@@ -227,7 +228,7 @@ private fun OverviewMetricCard(
     onClick: () -> Unit
 ) {
     val palette = LocalMiragePalette.current
-    val shape = RoundedCornerShape(if (palette.isMiuix) 18.dp else 22.dp)
+    val shape = if (palette.isCoui) CouiPageDefaults.shape else RoundedCornerShape(if (palette.isMiuix) 18.dp else 22.dp)
     Column(
         modifier = modifier
             .clip(shape)

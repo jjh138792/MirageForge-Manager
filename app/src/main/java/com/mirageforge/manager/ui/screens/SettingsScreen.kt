@@ -221,12 +221,13 @@ private fun MainSettingsList(
                     subtitle = "选择应用的界面风格",
                     icon = Icons.Rounded.DashboardCustomize,
                     options = listOf(
+                        "coui" to "COUI 17",
                         "miuix" to "Miuix",
                         "material" to "Material"
                     ),
                     selectedKey = prefs.uiStyle,
                     onSelect = { style ->
-                        onUpdatePrefs { it.copy(uiStyle = style, floatingDock = style == "miuix") }
+                        onUpdatePrefs { it.copy(uiStyle = style, floatingDock = style == "coui" || style == "miuix") }
                     }
                 )
                 GroupDivider()

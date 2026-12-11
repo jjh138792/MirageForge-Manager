@@ -1,7 +1,10 @@
 package com.mirageforge.manager.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
@@ -12,13 +15,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
+import com.itos.coui.menu.ProvideCouiMenuBackdrop
+import com.itos.coui.theme.CouiPresets
+import com.itos.coui.theme.CouiTheme
+import com.itos.coui.theme.LocalCouiDarkTheme
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.mirageforge.manager.data.UiPreferences
+import com.mirageforge.manager.ui.coui.CouiCapabilities
+import com.mirageforge.manager.ui.coui.CouiShapes
+import com.mirageforge.manager.ui.coui.LocalCouiCapabilities
+import com.mirageforge.manager.ui.coui.mirageCouiColorScheme
+import com.mirageforge.manager.ui.coui.nativeCouiColorScheme
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -45,6 +59,7 @@ fun isInDarkTheme(): Boolean {
 @Immutable
 data class MiragePalette(
     val isDark: Boolean,
+    val isCoui: Boolean,
     val isMiuix: Boolean,
     val liquidGlassEnabled: Boolean,
     val blurEnabled: Boolean,
@@ -113,7 +128,8 @@ fun hslToColor(h: Float, s: Float, l: Float): Color {
 val LocalMiragePalette = staticCompositionLocalOf {
     MiragePalette(
         isDark = false,
-        isMiuix = true,
+        isCoui = true,
+        isMiuix = false,
         liquidGlassEnabled = true,
         blurEnabled = true,
         hapticEnabled = true,
@@ -167,6 +183,8 @@ fun MirageTheme(
         "dark" -> true
         else -> systemDark
     }
+    val amoled = prefs.amoledPureBlack && isDark
+    val isCoui = prefs.uiStyle == "coui"
     val isMiuix = prefs.uiStyle == "miuix"
     val paletteStyle = resolvePaletteStyle(prefs.paletteStyle)
     val colorSpec = if (prefs.colorSpec == "2021") ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025
@@ -181,7 +199,7 @@ fun MirageTheme(
     }
 
     val colorModeInt = when {
-        prefs.amoledPureBlack && isDark -> 6
+        amoled -> 6
         prefs.dynamicColor && prefs.themeMode == "auto" -> 3
         prefs.dynamicColor && prefs.themeMode == "light" -> 4
         prefs.dynamicColor && prefs.themeMode == "dark" -> 5
@@ -193,10 +211,18 @@ fun MirageTheme(
     val m3Scheme: ColorScheme = rememberMirageColorScheme(
         seedColor = seedColor,
         isDark = isDark,
-        isAmoled = prefs.amoledPureBlack && isDark,
+        isAmoled = amoled,
         paletteStyle = paletteStyle,
         colorSpec = colorSpec
     ).animateAsState()
+
+    val couiUseCustomAccent = prefs.dynamicColor || prefs.accentColor != "blue"
+    val couiNativeScheme = if (isCoui && !couiUseCustomAccent) {
+        remember(isDark, amoled) { nativeCouiColorScheme(isDark, amoled) }
+    } else {
+        null
+    }
+    val pageScheme = couiNativeScheme ?: m3Scheme
 
     val miuixPaletteStyle = try {
         ThemePaletteStyle.valueOf(paletteStyle.name)
@@ -250,12 +276,20 @@ fun MirageTheme(
     MiuixTheme(controller = miuixController) {
         val miuixScheme = MiuixTheme.colorScheme
         MaterialExpressiveTheme(
-            colorScheme = m3Scheme,
+            colorScheme = pageScheme,
             motionScheme = MotionScheme.expressive(),
-            typography = Typography
+            typography = Typography,
+            shapes = if (isCoui) CouiShapes else androidx.compose.material3.MaterialTheme.shapes
         ) {
+            val couiPreset = if (isDark) CouiPresets.Dark else CouiPresets.Light
+            val couiResolvedAccent = when {
+                couiUseCustomAccent -> m3Scheme.primary
+                else -> couiPreset.accentOnSurface
+            }
+
             val bridgedPalette = MiragePalette(
                 isDark = isDark,
+                isCoui = isCoui,
                 isMiuix = isMiuix,
                 liquidGlassEnabled = prefs.liquidGlassEnabled,
                 blurEnabled = prefs.blurEnabled,
@@ -264,65 +298,65 @@ fun MirageTheme(
                 motionDamping = damping,
                 motionStiffness = stiffness,
                 motionDurationMs = durationMs,
-                canvas = if (isMiuix) {
-                    when {
-                        prefs.amoledPureBlack && isDark -> Color.Black
+                canvas = when {
+                    isCoui -> if (amoled) Color.Black else pageScheme.background
+                    isMiuix -> when {
+                        amoled -> Color.Black
                         prefs.dynamicColor -> miuixScheme.background
                         isDark -> Color.Black
                         else -> Color(0xFFF7F7F7)
                     }
-                } else {
-                    if (prefs.amoledPureBlack && isDark) Color.Black else m3Scheme.surfaceContainerLow
+                    else -> if (amoled) Color.Black else m3Scheme.surfaceContainerLow
                 },
-                cardBg = if (isMiuix) {
-                    when {
+                cardBg = when {
+                    isCoui -> if (couiNativeScheme != null) couiPreset.card else pageScheme.surfaceContainer
+                    isMiuix -> when {
                         prefs.dynamicColor -> miuixScheme.surfaceContainer
                         isDark -> Color(0xFF1C1C1E)
                         else -> Color.White
                     }
-                } else {
-                    m3Scheme.surfaceContainerLowest
+                    else -> m3Scheme.surfaceContainerLowest
                 },
-                cardElevated = if (isMiuix) {
-                    when {
+                cardElevated = when {
+                    isCoui -> if (couiNativeScheme != null) couiPreset.container else pageScheme.surfaceContainerHigh
+                    isMiuix -> when {
                         prefs.dynamicColor -> miuixScheme.surfaceContainerHigh
                         isDark -> Color(0xFF28282C)
                         else -> Color(0xFFF2F2F7)
                     }
-                } else {
-                    m3Scheme.surfaceContainerHigh
+                    else -> m3Scheme.surfaceContainerHigh
                 },
                 divider = if (isDark) Color(0x1CFFFFFF) else Color(0x12000000),
                 glassBorder = if (isDark) Color(0x2AFFFFFF) else Color(0xD8FFFFFF),
                 glassHighlight = if (isDark) Color(0x55FFFFFF) else Color(0xF5FFFFFF),
-                accent = if (isMiuix) {
-                    when {
+                accent = when {
+                    isCoui -> couiResolvedAccent
+                    isMiuix -> when {
                         prefs.dynamicColor -> miuixScheme.primary
                         resolvedKeyColor != null -> resolvedKeyColor
                         else -> Color(0xFF3482FF)
                     }
-                } else {
-                    m3Scheme.primary
+                    else -> m3Scheme.primary
                 },
-                accentContainer = if (isMiuix) {
-                    when {
+                accentContainer = when {
+                    isCoui -> couiResolvedAccent.copy(alpha = if (isDark) 0.22f else 0.12f)
+                    isMiuix -> when {
                         prefs.dynamicColor -> miuixScheme.primaryContainer
                         resolvedKeyColor != null -> resolvedKeyColor.copy(alpha = if (isDark) 0.24f else 0.14f)
                         isDark -> Color(0xFF162845)
                         else -> Color(0xFFE5F0FF)
                     }
-                } else {
-                    m3Scheme.primaryContainer
+                    else -> m3Scheme.primaryContainer
                 },
-                onAccentContainer = if (isMiuix) {
-                    when {
+                onAccentContainer = when {
+                    isCoui -> couiResolvedAccent
+                    isMiuix -> when {
                         prefs.dynamicColor -> miuixScheme.onPrimaryContainer
                         resolvedKeyColor != null -> resolvedKeyColor
                         isDark -> Color(0xFF8AB8FF)
                         else -> Color(0xFF0A4DA6)
                     }
-                } else {
-                    m3Scheme.onPrimaryContainer
+                    else -> m3Scheme.onPrimaryContainer
                 },
                 accentSecondary = m3Scheme.tertiary,
                 heroGreenBg = if (isDark) Color(0xFF0E2A1C) else Color(0xFFDDFCE4),
@@ -330,9 +364,21 @@ fun MirageTheme(
                 emerald = if (isDark) Color(0xFF34D399) else Color(0xFF16A34A),
                 amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
                 crimson = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
-                textPrimary = if (isMiuix) miuixScheme.onBackground else m3Scheme.onBackground,
-                textSecondary = if (isMiuix) miuixScheme.onSurfaceVariantSummary else m3Scheme.onSurfaceVariant,
-                textMuted = if (isMiuix) miuixScheme.onSurfaceVariantSummary else m3Scheme.onSurfaceVariant
+                textPrimary = when {
+                    isCoui -> pageScheme.onSurface
+                    isMiuix -> miuixScheme.onBackground
+                    else -> m3Scheme.onBackground
+                },
+                textSecondary = when {
+                    isCoui -> pageScheme.onSurfaceVariant
+                    isMiuix -> miuixScheme.onSurfaceVariantSummary
+                    else -> m3Scheme.onSurfaceVariant
+                },
+                textMuted = when {
+                    isCoui -> pageScheme.onSurfaceVariant
+                    isMiuix -> miuixScheme.onSurfaceVariantSummary
+                    else -> m3Scheme.onSurfaceVariant
+                }
             )
 
             CompositionLocalProvider(
@@ -340,10 +386,45 @@ fun MirageTheme(
                 LocalEnableBlur provides prefs.blurEnabled,
                 LocalEnableFloatingBottomBar provides prefs.floatingDock,
                 LocalEnableFloatingBottomBarBlur provides prefs.liquidGlassEnabled,
-                LocalContentColor provides miuixScheme.onBackground,
+                LocalContentColor provides bridgedPalette.textPrimary,
                 LocalMiragePalette provides bridgedPalette
             ) {
-                content(isDark)
+                if (isCoui) {
+                    val couiCapabilities = remember(context) { CouiCapabilities.from(context) }
+                    val customCouiScheme = remember(m3Scheme, isDark, amoled) {
+                        mirageCouiColorScheme(m3Scheme, m3Scheme, isDark, amoled)
+                    }
+                    ProvideCouiMenuBackdrop { windowSource ->
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .then(windowSource)
+                                .background(bridgedPalette.canvas)
+                        ) {
+                            if (couiNativeScheme != null) {
+                                CouiTheme(darkTheme = isDark) {
+                                    CompositionLocalProvider(
+                                        LocalCouiDarkTheme provides isDark,
+                                        LocalCouiCapabilities provides couiCapabilities
+                                    ) {
+                                        content(isDark)
+                                    }
+                                }
+                            } else {
+                                CouiTheme(darkTheme = isDark, colorScheme = customCouiScheme) {
+                                    CompositionLocalProvider(
+                                        LocalCouiDarkTheme provides isDark,
+                                        LocalCouiCapabilities provides couiCapabilities
+                                    ) {
+                                        content(isDark)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    content(isDark)
+                }
             }
         }
     }

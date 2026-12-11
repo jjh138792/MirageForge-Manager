@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class UiPreferences(
-    val uiStyle: String = "miuix",           // "material" | "miuix"
+    val uiStyle: String = "coui",            // "coui" | "miuix" | "material"
     val themeMode: String = "auto",          // "auto" | "light" | "dark"
     val amoledPureBlack: Boolean = false,
     val dynamicColor: Boolean = false,        // Android 12+ Material You wallpaper extraction
@@ -36,7 +36,7 @@ class AppPreferences(context: Context) {
     val state: StateFlow<UiPreferences> = _state.asStateFlow()
 
     private fun read(): UiPreferences = UiPreferences(
-        uiStyle = prefs.getString("ui_style", "miuix") ?: "miuix",
+        uiStyle = prefs.getString("ui_style", "coui") ?: "coui",
         themeMode = prefs.getString("theme_mode", "auto") ?: "auto",
         amoledPureBlack = prefs.getBoolean("amoled_pure_black", false),
         dynamicColor = prefs.getBoolean("dynamic_color", false),

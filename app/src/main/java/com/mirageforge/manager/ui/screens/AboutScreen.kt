@@ -57,7 +57,7 @@ private val MirageCredits = listOf(
     ),
     OpenSourceCredit(
         name = "FinaSU",
-        description = "首页统计卡片与关于页现代视觉排版参考",
+        description = "COUI 17 光学胶囊底栏、分段组件与现代视觉架构参考",
         url = "https://github.com/FinaSU"
     ),
     OpenSourceCredit(

@@ -1,8 +1,8 @@
 package com.mirageforge.manager
 
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
-import android.app.Activity
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -56,10 +56,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.mirageforge.manager.ui.MirageUiState
 import com.mirageforge.manager.ui.MirageViewModel
 import com.mirageforge.manager.ui.component.FloatingBottomBar
 import com.mirageforge.manager.ui.component.FloatingBottomBarItem
+import com.mirageforge.manager.ui.component.coui.CouiFloatingBottomBar
 import com.mirageforge.manager.ui.components.BottomTabItem
 import com.mirageforge.manager.ui.components.DualStyleBottomBar
 import com.mirageforge.manager.ui.components.MirageCanvasBackdrop
@@ -107,7 +110,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
 
     // Hierarchical system back gesture handling:
-    // 1. Overlay (Probe / OTA) -> close overlay
+    // 1. Overlay (Probe / OTA / About) -> close overlay
     // 2. Non-home tab -> return to Overview (tab 0)
     // 3. Home tab -> double-back within 2s to exit (prevents accidental exit)
     BackHandler {
@@ -139,7 +142,8 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
         }
     }
 
-    val useLiquidGlassBar = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+    val useMiuixLiquidGlassBar = palette.isMiuix &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         state.prefs.floatingDock
 
     val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
@@ -240,57 +244,86 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
         }
     }
 
-    if (useLiquidGlassBar) {
-        Api33LiquidScaffold(
-            state = state,
-            tabs = tabs,
-            currentTab = currentTab,
-            showBottomBar = overlayRoute.isEmpty(),
-            snackbarHostState = snackbarHostState,
-            onSelectTab = { currentTab = it },
-            content = mainContent
-        )
-    } else {
-        Box(modifier = Modifier.fillMaxSize()) {
-            mainContent(Modifier)
+    when {
+        palette.isCoui -> {
+            val couiBackdrop = rememberCouiBackdrop()
+            Box(modifier = Modifier.fillMaxSize()) {
+                mainContent(Modifier.couiBackdrop(couiBackdrop))
 
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
-            )
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
+                )
 
-            if (overlayRoute.isEmpty()) {
-                if (state.prefs.floatingDock) {
-                    DualStyleBottomBar(
+                if (overlayRoute.isEmpty()) {
+                    CouiFloatingBottomBar(
                         tabs = tabs,
                         selectedIndex = currentTab,
-                        floatingPill = true,
                         onSelect = { currentTab = it },
+                        backdrop = couiBackdrop,
+                        floating = state.prefs.floatingDock,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
-                } else {
-                    NavigationBar(
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    ) {
-                        tabs.forEachIndexed { index, tab ->
-                            NavigationBarItem(
-                                selected = currentTab == index,
-                                onClick = { currentTab = index },
-                                icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (tab.badgeCount > 0) {
-                                                Badge { Text(tab.badgeCount.toString()) }
+                }
+            }
+        }
+
+        useMiuixLiquidGlassBar -> {
+            Api33LiquidScaffold(
+                state = state,
+                tabs = tabs,
+                currentTab = currentTab,
+                showBottomBar = overlayRoute.isEmpty(),
+                snackbarHostState = snackbarHostState,
+                onSelectTab = { currentTab = it },
+                content = mainContent
+            )
+        }
+
+        else -> {
+            Box(modifier = Modifier.fillMaxSize()) {
+                mainContent(Modifier)
+
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
+                )
+
+                if (overlayRoute.isEmpty()) {
+                    if (state.prefs.floatingDock) {
+                        DualStyleBottomBar(
+                            tabs = tabs,
+                            selectedIndex = currentTab,
+                            floatingPill = true,
+                            onSelect = { currentTab = it },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    } else {
+                        NavigationBar(
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        ) {
+                            tabs.forEachIndexed { index, tab ->
+                                NavigationBarItem(
+                                    selected = currentTab == index,
+                                    onClick = { currentTab = index },
+                                    icon = {
+                                        BadgedBox(
+                                            badge = {
+                                                if (tab.badgeCount > 0) {
+                                                    Badge { Text(tab.badgeCount.toString()) }
+                                                }
                                             }
+                                        ) {
+                                            Icon(tab.icon, contentDescription = tab.label)
                                         }
-                                    ) {
-                                        Icon(tab.icon, contentDescription = tab.label)
-                                    }
-                                },
-                                label = { Text(tab.label) }
-                            )
+                                    },
+                                    label = { Text(tab.label) }
+                                )
+                            }
                         }
                     }
                 }

@@ -75,7 +75,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.material3:material3:1.5.0-alpha28")
+    implementation("androidx.compose.material3:material3:1.5.0")
     implementation("androidx.compose.material:material-icons-extended")
 
     implementation("androidx.core:core-ktx:1.15.0")
@@ -88,7 +88,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
-    // Official Miuix + Miuix-Blur + Material-Kolor (same proven UI stack as KernelSU Manager)
+    // COUI 17 (FinaSU ColorOS aesthetic) + Miuix + Miuix-Blur + Material-Kolor
+    val couiVersion = "17.0.0"
+    implementation("io.github.itoseo:coui-material3:$couiVersion")
+    implementation("io.github.itoseo:coui-icons:$couiVersion")
+
     val miuixVersion = "0.9.4"
     implementation("top.yukonga.miuix.kmp:miuix-ui-android:$miuixVersion")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:$miuixVersion")

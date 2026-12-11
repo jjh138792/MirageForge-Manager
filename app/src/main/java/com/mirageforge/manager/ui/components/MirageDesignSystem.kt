@@ -29,10 +29,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.UnfoldMore
@@ -43,10 +45,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -73,13 +75,28 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
+import com.itos.coui.effect.couiButtonFeedback
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.menu.CouiMenuItem
+import com.itos.coui.menu.Menu as CouiMenu
+import com.itos.coui.menu.couiMenuAnchor
+import com.itos.coui.menu.rememberCouiMenuAnchor
+import com.itos.coui.shape.CouiCapsuleShape
+import com.itos.coui.switch.CouiSwitchDefaults
+import com.itos.coui.switch.Switch as CouiSwitch
+import com.itos.coui.theme.CouiTheme
+import com.mirageforge.manager.domain.FlightStageSummary
+import com.mirageforge.manager.ui.component.coui.CouiNextIcon
+import com.mirageforge.manager.ui.component.coui.CouiPopupIcon
+import com.mirageforge.manager.ui.component.coui.CouiSegmentedBar
+import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
+import com.mirageforge.manager.ui.component.coui.rememberCouiMenuHeightModifier
 import com.mirageforge.manager.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.mirageforge.manager.ui.component.material.trackPressPosition
-import com.mirageforge.manager.domain.FlightStageSummary
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 
 data class BottomTabItem(
@@ -89,7 +106,7 @@ data class BottomTabItem(
 )
 
 /**
- * Clean LSPosed-style Large Display Page Header (NO heavy cluttered boxed top bar).
+ * Clean Large Display Page Header adapting to COUI / Miuix / Material.
  */
 @Composable
 fun LargePageHeader(
@@ -104,7 +121,7 @@ fun LargePageHeader(
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(
-                start = if (onBack != null) 8.dp else 20.dp,
+                start = if (onBack != null) 12.dp else 20.dp,
                 end = 16.dp,
                 top = 14.dp,
                 bottom = 10.dp
@@ -117,8 +134,13 @@ fun LargePageHeader(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
+                    if (palette.isCoui) {
+                        CouiTopBarBackButton(onClick = onBack)
+                        Spacer(modifier = Modifier.width(6.dp))
+                    } else {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
+                        }
                     }
                 }
                 Column {
@@ -154,7 +176,7 @@ fun LargePageHeader(
 @Composable
 fun MirageCanvasBackdrop() {
     val palette = LocalMiragePalette.current
-    if (!palette.liquidGlassEnabled || palette.isMiuix) {
+    if (!palette.liquidGlassEnabled || palette.isMiuix || palette.isCoui) {
         Box(modifier = Modifier.fillMaxSize().background(palette.canvas))
         return
     }
@@ -187,24 +209,30 @@ fun MirageCanvasBackdrop() {
     }
 }
 
-/**
- * Dual-style Section Category Label (matches LSPosed blue/primary section labels).
- */
 @Composable
 fun GroupCategoryLabel(text: String) {
     val palette = LocalMiragePalette.current
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = if (palette.isMiuix) palette.textMuted else palette.accent,
-        modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 6.dp)
+        color = when {
+            palette.isCoui -> CouiTheme.colorScheme.onSurfaceVariant
+            palette.isMiuix -> palette.textMuted
+            else -> palette.accent
+        },
+        modifier = Modifier.padding(
+            start = if (palette.isCoui) 24.dp else 20.dp,
+            top = 12.dp,
+            bottom = 6.dp
+        )
     )
 }
 
 /**
- * Dual-style Card Container:
- * - Miuix: clean 18dp solid card on #F7F7F7/#000000 canvas, hairline dividers inside
- * - Material 3 Expressive: clean 22dp card with soft tonal elevation / optional liquid glass rim
+ * Three-style Card Container:
+ * - COUI: FinaSU CouiPageDefaults.shape squircle card on COUI canvas
+ * - Miuix: clean 18dp solid card
+ * - Material 3 Expressive: 24dp card with optional liquid glass rim
  */
 @Composable
 fun MirageGroupCard(
@@ -212,8 +240,13 @@ fun MirageGroupCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalMiragePalette.current
-    val shape = RoundedCornerShape(if (palette.isMiuix) 18.dp else 24.dp)
-    val borderMod = if (!palette.isMiuix && palette.liquidGlassEnabled) {
+    val shape = when {
+        palette.isCoui -> CouiPageDefaults.shape
+        palette.isMiuix -> RoundedCornerShape(18.dp)
+        else -> RoundedCornerShape(24.dp)
+    }
+    val bgColor = if (palette.isCoui) CouiPageDefaults.themeColors(CouiTheme.isDark).card else palette.cardBg
+    val borderMod = if (!palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled) {
         Modifier.border(
             1.dp,
             Brush.verticalGradient(listOf(palette.glassHighlight, palette.glassBorder)),
@@ -228,7 +261,7 @@ fun MirageGroupCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(shape)
-            .background(palette.cardBg)
+            .background(bgColor)
             .then(borderMod)
             .animateContentSize(spring(dampingRatio = palette.motionDamping, stiffness = palette.motionStiffness)),
         content = content
@@ -236,9 +269,10 @@ fun MirageGroupCard(
 }
 
 /**
- * Dual-style Switch:
- * - Miuix: vibrant HyperOS blue pill switch with smooth white circular thumb (exact match to 40399.png!)
- * - Material 3: official M3 Switch with checkmark icon inside thumb (exact match to 40401.png!)
+ * Three-style Switch:
+ * - COUI: FinaSU CouiSwitch with CouiSwitchDefaults & drag-toggle
+ * - Miuix: vibrant HyperOS pill switch
+ * - Material 3: official M3 Switch with checkmark icon
  */
 @Composable
 fun AdaptiveSwitch(
@@ -248,68 +282,83 @@ fun AdaptiveSwitch(
     val palette = LocalMiragePalette.current
     val haptics = LocalHapticFeedback.current
 
-    if (palette.isMiuix) {
-        val trackColor by animateColorAsState(
-            targetValue = if (checked) palette.accent else if (palette.isDark) Color(0xFF39393D) else Color(0xFFE0E0E5),
-            animationSpec = tween(200),
-            label = "miuixTrack"
-        )
-        val thumbOffset by animateDpAsState(
-            targetValue = if (checked) 22.dp else 3.dp,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
-            label = "miuixThumb"
-        )
-        Box(
-            modifier = Modifier
-                .width(50.dp)
-                .height(29.dp)
-                .clip(CircleShape)
-                .background(trackColor)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
+    when {
+        palette.isCoui -> {
+            val scheme = CouiTheme.colorScheme
+            val switchColors = CouiSwitchDefaults.colors(scheme.controlAccent, CouiTheme.isDark)
+            CouiSwitch(
+                checked = checked,
+                onCheckedChange = {
+                    if (palette.hapticEnabled) {
+                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    }
+                    onCheckedChange(it)
+                },
+                onDragCheckedChange = onCheckedChange,
+                colors = switchColors,
+            )
+        }
+        palette.isMiuix -> {
+            val trackColor by animateColorAsState(
+                targetValue = if (checked) palette.accent else if (palette.isDark) Color(0xFF39393D) else Color(0xFFE0E0E5),
+                animationSpec = tween(200),
+                label = "miuixTrack"
+            )
+            val thumbOffset by animateDpAsState(
+                targetValue = if (checked) 22.dp else 3.dp,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 500f),
+                label = "miuixThumb"
+            )
+            Box(
+                modifier = Modifier
+                    .width(50.dp)
+                    .height(29.dp)
+                    .clip(CircleShape)
+                    .background(trackColor)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (palette.hapticEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onCheckedChange(!checked)
+                    },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset(x = thumbOffset)
+                        .size(23.dp)
+                        .shadow(2.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                )
+            }
+        }
+        else -> {
+            Switch(
+                checked = checked,
+                onCheckedChange = {
                     if (palette.hapticEnabled) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    onCheckedChange(!checked)
+                    onCheckedChange(it)
                 },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(23.dp)
-                    .shadow(2.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(Color.White)
+                thumbContent = if (checked) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(SwitchDefaults.IconSize)
+                        )
+                    }
+                } else null
             )
         }
-    } else {
-        Switch(
-            checked = checked,
-            onCheckedChange = {
-                if (palette.hapticEnabled) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                onCheckedChange(it)
-            },
-            thumbContent = if (checked) {
-                {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                    )
-                }
-            } else null
-        )
     }
 }
 
-/**
- * Clean Settings / Navigation Row adapting to Material (with leading icon) vs Miuix (ultra-clean typography + ↕ / >).
- */
 @Composable
 fun PreferenceRow(
     title: String,
@@ -321,10 +370,25 @@ fun PreferenceRow(
     onClick: (() -> Unit)? = null
 ) {
     val palette = LocalMiragePalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val feedbackMod = if (palette.isCoui && onClick != null) {
+        Modifier.couiButtonFeedback(interactionSource = interactionSource, list = true)
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(feedbackMod)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                        onClick = onClick
+                    )
+                } else Modifier
+            )
             .padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -360,30 +424,41 @@ fun PreferenceRow(
                 color = palette.textMuted
             )
         }
-        if (isDropdown && palette.isMiuix) {
-            Spacer(modifier = Modifier.width(2.dp))
-            Icon(
-                imageVector = Icons.Rounded.UnfoldMore,
-                contentDescription = null,
-                tint = palette.textMuted,
-                modifier = Modifier.size(16.dp)
-            )
-        } else if (showChevron) {
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = palette.textMuted,
-                modifier = Modifier.size(18.dp)
-            )
+        when {
+            isDropdown && palette.isCoui -> {
+                Spacer(modifier = Modifier.width(4.dp))
+                CouiPopupIcon()
+            }
+            isDropdown && palette.isMiuix -> {
+                Spacer(modifier = Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Rounded.UnfoldMore,
+                    contentDescription = null,
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            showChevron && palette.isCoui -> {
+                Spacer(modifier = Modifier.width(4.dp))
+                CouiNextIcon()
+            }
+            showChevron -> {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = palette.textMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
 
-
 /**
- * KSU-style Springy Anchored Dropdown Preference Row.
- * Pops an Expressive anchored menu right beneath the tapped row (no giant AlertDialog!).
+ * Anchored Dropdown Preference Row:
+ * - COUI: FinaSU CouiMenu with couiMenuAnchor & CouiPopupIcon
+ * - Miuix / Material: OffsetAnchoredExpressiveMenu
  */
 @Composable
 fun AdaptiveDropdownRow(
@@ -397,10 +472,54 @@ fun AdaptiveDropdownRow(
     val palette = LocalMiragePalette.current
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
-    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
-    val selectedLabel = options.firstOrNull { it.first == selectedKey }?.second
-        ?: options.firstOrNull()?.second.orEmpty()
+    val selectedIndex = options.indexOfFirst { it.first == selectedKey }.coerceAtLeast(0)
+    val selectedLabel = options.getOrNull(selectedIndex)?.second.orEmpty()
 
+    if (palette.isCoui) {
+        val anchor = rememberCouiMenuAnchor()
+        Box(modifier = Modifier.couiMenuAnchor(anchor)) {
+            PreferenceRow(
+                title = title,
+                subtitle = subtitle,
+                icon = icon,
+                trailingText = selectedLabel,
+                isDropdown = true,
+                showChevron = false,
+                onClick = {
+                    if (palette.hapticEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    }
+                    if (options.isNotEmpty()) anchor.open { expanded = true }
+                }
+            )
+            CouiMenu(
+                anchor = anchor,
+                modifier = Modifier.widthIn(min = 192.dp).then(rememberCouiMenuHeightModifier()),
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                items = options.mapIndexed { index, (_, label) ->
+                    CouiMenuItem(
+                        value = index,
+                        text = label,
+                        selected = index == selectedIndex,
+                        icon = if (index == selectedIndex) Icons.Filled.Check else null,
+                    )
+                },
+                onItemClick = { item ->
+                    options.getOrNull(item.value)?.let { (key, _) ->
+                        if (palette.hapticEnabled) {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        }
+                        onSelect(key)
+                    }
+                    expanded = false
+                },
+            )
+        }
+        return
+    }
+
+    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
     Box(modifier = Modifier.trackPressPosition { anchorOffset = it.round() }) {
         PreferenceRow(
             title = title,
@@ -455,10 +574,20 @@ fun PreferenceSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val palette = LocalMiragePalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val feedbackMod = if (palette.isCoui) {
+        Modifier.couiButtonFeedback(interactionSource = interactionSource, list = true)
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .then(feedbackMod)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current
+            ) { onCheckedChange(!checked) }
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -492,11 +621,6 @@ fun GroupDivider() {
     )
 }
 
-/**
- * Dual-style Hero Status Card (exact visual tribute to LSPosed 40400.png & 40398.png!):
- * - Miuix: Pastel mint green card with giant translucent circular checkmark watermark bleeding off the right edge!
- * - Material 3: Tonal primaryContainer pill card with leading check badge and trailing pill chip!
- */
 @Composable
 fun DualStyleHeroStatusCard(
     active: Boolean,
@@ -506,18 +630,24 @@ fun DualStyleHeroStatusCard(
     onClick: () -> Unit
 ) {
     val palette = LocalMiragePalette.current
-    if (palette.isMiuix) {
+    if (palette.isMiuix || palette.isCoui) {
         val bg = if (active) palette.heroGreenBg else palette.amber.copy(alpha = 0.16f)
         val fg = if (active) palette.heroGreenFg else palette.amber
+        val shape = if (palette.isCoui) CouiPageDefaults.shape else RoundedCornerShape(20.dp)
+        val source = remember { MutableInteractionSource() }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(shape)
                 .background(bg)
-                .clickable(onClick = onClick)
+                .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source) else Modifier)
+                .clickable(
+                    interactionSource = source,
+                    indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                    onClick = onClick
+                )
         ) {
-            // Giant translucent watermark checkmark on right (matches 40398.png!)
             Canvas(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
@@ -569,7 +699,6 @@ fun DualStyleHeroStatusCard(
             }
         }
     } else {
-        // Material 3 Tonal Hero Card (matches 40400.png!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -615,11 +744,6 @@ fun DualStyleHeroStatusCard(
     }
 }
 
-/**
- * Dual-style Bottom Navigation Bar:
- * - Miuix / Floating Glass mode: centered frosted floating pill dock with circular active highlight & badges (exact match to 40398.png & 40399.png!)
- * - Material 3 classic mode: clean M3 NavigationBar with tonal pill & badges (exact match to 40400.png & 40401.png!)
- */
 @Composable
 fun DualStyleBottomBar(
     tabs: List<BottomTabItem>,
@@ -677,7 +801,6 @@ fun DualStyleBottomBar(
                         label = "pillGlide"
                     )
 
-                    // Sliding Frosted Pill Active Bubble
                     Box(
                         modifier = Modifier
                             .offset(x = offsetX)
@@ -757,7 +880,6 @@ fun DualStyleBottomBar(
             }
         }
     } else {
-        // Authentic Material 3 NavigationBar (matches 40400.png & 40401.png!)
         NavigationBar(
             modifier = modifier,
             containerColor = palette.cardBg,
@@ -805,7 +927,6 @@ fun DualStyleBottomBar(
     }
 }
 
-// Reusable secondary widgets kept clean and adaptive for Apps / Templates / FlightRadar screens
 @Composable
 fun TacticalCard(
     modifier: Modifier = Modifier,
@@ -814,10 +935,15 @@ fun TacticalCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalMiragePalette.current
-    val shape = RoundedCornerShape(if (palette.isMiuix) 18.dp else 22.dp)
+    val shape = when {
+        palette.isCoui -> CouiPageDefaults.shape
+        palette.isMiuix -> RoundedCornerShape(18.dp)
+        else -> RoundedCornerShape(22.dp)
+    }
+    val defaultBg = if (palette.isCoui) CouiPageDefaults.themeColors(CouiTheme.isDark).card else palette.cardBg
     val borderMod = if (borderColor != null) {
         Modifier.border(1.dp, borderColor, shape)
-    } else if (!palette.isMiuix && palette.liquidGlassEnabled) {
+    } else if (!palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled) {
         Modifier.border(1.dp, Brush.verticalGradient(listOf(palette.glassHighlight, palette.glassBorder)), shape)
     } else {
         Modifier
@@ -827,7 +953,7 @@ fun TacticalCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(containerColor ?: palette.cardBg)
+            .background(containerColor ?: defaultBg)
             .then(borderMod)
             .animateContentSize(spring(dampingRatio = palette.motionDamping, stiffness = palette.motionStiffness))
     ) {
@@ -844,12 +970,23 @@ fun LiquidPrimaryButton(
     enabled: Boolean = true
 ) {
     val palette = LocalMiragePalette.current
-    val shape = RoundedCornerShape(if (palette.isMiuix) 14.dp else 18.dp)
+    val shape = when {
+        palette.isCoui -> CouiCapsuleShape
+        palette.isMiuix -> RoundedCornerShape(14.dp)
+        else -> RoundedCornerShape(18.dp)
+    }
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .clip(shape)
             .background(if (enabled) palette.accent else palette.textMuted.copy(alpha = 0.4f))
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source, enabled = enabled) else Modifier)
+            .clickable(
+                interactionSource = source,
+                indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                onClick = onClick
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
@@ -955,6 +1092,19 @@ fun SegmentedOptionRow(
 ) {
     val palette = LocalMiragePalette.current
     val selectedIndex = options.indexOfFirst { it.first == selectedKey }.coerceAtLeast(0)
+
+    if (palette.isCoui && options.isNotEmpty()) {
+        CouiSegmentedBar(
+            labels = options.map { it.second },
+            selectedIndex = selectedIndex,
+            onSelected = { idx ->
+                options.getOrNull(idx)?.let { onSelect(it.first) }
+            },
+            modifier = modifier.fillMaxWidth(),
+            dark = palette.isDark,
+        )
+        return
+    }
 
     BoxWithConstraints(
         modifier = modifier
