@@ -25,6 +25,11 @@ data class UiPreferences(
     val wallpaperBlur: Float = 14f,
     val wallpaperDim: Float = 0.42f,
     val wallpaperCardOpacity: Float = 0.84f,
+    val wallpaperOpacity: Float = 1.0f,
+    val wallpaperDualDim: Boolean = false,
+    val wallpaperDayDim: Float = 0.28f,
+    val wallpaperNightDim: Float = 0.52f,
+    val hideOverviewSensitive: Boolean = false,
     val motionPreset: String = "smooth",     // "jelly" | "smooth" | "snappy" | "reduced"
     val hapticEnabled: Boolean = true,
     val language: String = "auto",           // "auto" | "zh-CN" | "zh-TW" | "en-US"
@@ -60,6 +65,11 @@ class AppPreferences(context: Context) {
         wallpaperBlur = prefs.getFloat("wallpaper_blur", 14f).coerceIn(0f, 40f),
         wallpaperDim = prefs.getFloat("wallpaper_dim", 0.42f).coerceIn(0f, 0.85f),
         wallpaperCardOpacity = prefs.getFloat("wallpaper_card_opacity", 0.84f).coerceIn(0.35f, 1.0f),
+        wallpaperOpacity = prefs.getFloat("wallpaper_opacity", 1.0f).coerceIn(0.15f, 1.0f),
+        wallpaperDualDim = prefs.getBoolean("wallpaper_dual_dim", false),
+        wallpaperDayDim = prefs.getFloat("wallpaper_day_dim", 0.28f).coerceIn(0f, 0.85f),
+        wallpaperNightDim = prefs.getFloat("wallpaper_night_dim", 0.52f).coerceIn(0f, 0.85f),
+        hideOverviewSensitive = prefs.getBoolean("hide_overview_sensitive", false),
         motionPreset = prefs.getString("motion_preset", "smooth") ?: "smooth",
         hapticEnabled = prefs.getBoolean("haptic_enabled", true),
         language = prefs.getString("language", "auto") ?: "auto",
@@ -92,6 +102,11 @@ class AppPreferences(context: Context) {
             .putFloat("wallpaper_blur", next.wallpaperBlur)
             .putFloat("wallpaper_dim", next.wallpaperDim)
             .putFloat("wallpaper_card_opacity", next.wallpaperCardOpacity)
+            .putFloat("wallpaper_opacity", next.wallpaperOpacity)
+            .putBoolean("wallpaper_dual_dim", next.wallpaperDualDim)
+            .putFloat("wallpaper_day_dim", next.wallpaperDayDim)
+            .putFloat("wallpaper_night_dim", next.wallpaperNightDim)
+            .putBoolean("hide_overview_sensitive", next.hideOverviewSensitive)
             .putString("motion_preset", next.motionPreset)
             .putBoolean("haptic_enabled", next.hapticEnabled)
             .putString("language", next.language)

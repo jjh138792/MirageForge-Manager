@@ -91,6 +91,13 @@ import com.mirageforge.manager.ui.components.PreferenceRow
 import com.mirageforge.manager.ui.components.PreferenceSwitchRow
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import com.itos.coui.effect.couiButtonFeedback
+import com.mirageforge.manager.ui.components.miragePressScale
 import com.mirageforge.manager.ui.theme.MirageAccents
 import com.mirageforge.manager.ui.theme.hslToColor
 import kotlin.math.roundToInt
@@ -193,6 +200,16 @@ private fun MainSettingsList(
     ) {
         item {
             LargePageHeader(title = "设置", subtitle = "2.0.0 · 蜃楼工坊")
+        }
+
+        // 借鉴 FinaSU SettingsCategoryGrid：顶部 4 列快捷入口网格
+        item {
+            SettingsCategoryGridCard(
+                onOpenThemePage = onOpenThemePage,
+                onOpenAutoSpoofPage = onOpenAutoSpoofPage,
+                onOpenBackupPage = onOpenBackupPage,
+                onOpenProbe = onOpenProbe
+            )
         }
 
         item { GroupCategoryLabel("语言") }
@@ -619,4 +636,64 @@ private fun OptionPickerDialog(
             TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
+}
+
+@Composable
+private fun SettingsCategoryGridCard(
+    onOpenThemePage: () -> Unit,
+    onOpenAutoSpoofPage: () -> Unit,
+    onOpenBackupPage: () -> Unit,
+    onOpenProbe: () -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val haptic = LocalHapticFeedback.current
+    val items = listOf(
+        Triple("外观壁纸", Icons.Rounded.Palette, onOpenThemePage),
+        Triple("自动托管", Icons.Rounded.AutoMode, onOpenAutoSpoofPage),
+        Triple("备份还原", Icons.Rounded.Backup, onOpenBackupPage),
+        Triple("幻境探针", Icons.Rounded.Radar, onOpenProbe)
+    )
+    MirageGroupCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+        ) {
+            items.forEach { (title, icon, onClick) ->
+                val source = remember { MutableInteractionSource() }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .miragePressScale(source)
+                        .clip(RoundedCornerShape(14.dp))
+                        .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source) else Modifier)
+                        .clickable(
+                            role = Role.Button,
+                            interactionSource = source,
+                            indication = null
+                        ) {
+                            if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = palette.accent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
 }

@@ -96,6 +96,9 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
 import com.mirageforge.manager.ui.component.coui.MirageCouiFab
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.mirageforge.manager.ui.component.coui.LocalMirageCouiBackdrop
 import com.mirageforge.manager.ui.components.MirageSecondaryButton
 
 private enum class TemplateCategory(val title: String, val icon: ImageVector) {
@@ -188,10 +191,14 @@ fun TemplatesScreen(
                 }
             }
 
+            val parentBackdrop = LocalMirageCouiBackdrop.current
+            val listBackdrop = if (palette.isCoui) rememberCouiBackdrop(parent = parentBackdrop) else null
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (listBackdrop != null) Modifier.couiBackdrop(listBackdrop) else Modifier),
                     contentPadding = PaddingValues(bottom = 132.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -414,6 +421,7 @@ fun TemplatesScreen(
                         expanded = fabExpanded,
                         icon = { Icon(Icons.Rounded.Add, contentDescription = "新建模板") },
                         label = "新建模板",
+                        backdrop = listBackdrop,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = 104.dp)
@@ -541,12 +549,21 @@ private fun TemplateCategoryEditorScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(
-                    onClick = {
-                        if (activeCategory != null) activeCategory = null else onBack()
+                if (palette.isCoui) {
+                    CouiTopBarBackButton(
+                        onClick = {
+                            if (activeCategory != null) activeCategory = null else onBack()
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                } else {
+                    IconButton(
+                        onClick = {
+                            if (activeCategory != null) activeCategory = null else onBack()
+                        }
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
                     }
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
                 }
                 Column {
                     Text(

@@ -59,6 +59,11 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.mirageforge.manager.ui.components.MirageSliderRow
+import android.graphics.BitmapFactory
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.core.graphics.ColorUtils
 import com.mirageforge.manager.ui.components.PreferenceRow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -385,6 +390,15 @@ fun ThemeSettingsScreen(
                             )
                             GroupDivider()
                             MirageSliderRow(
+                                title = "壁纸不透明度",
+                                subtitle = "调节壁纸图像相对于画布底色的可见度",
+                                value = prefs.wallpaperOpacity,
+                                valueRange = 0.15f..1.0f,
+                                valueText = "${(prefs.wallpaperOpacity * 100).roundToInt()}%",
+                                onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperOpacity = v) } }
+                            )
+                            GroupDivider()
+                            MirageSliderRow(
                                 title = "壁纸模糊强度",
                                 subtitle = "Android 12+ 实时高斯模糊半径",
                                 value = prefs.wallpaperBlur,
@@ -393,14 +407,40 @@ fun ThemeSettingsScreen(
                                 onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperBlur = v) } }
                             )
                             GroupDivider()
-                            MirageSliderRow(
-                                title = "壁纸暗角遮罩",
-                                subtitle = "确保文字与图标清晰可读",
-                                value = prefs.wallpaperDim,
-                                valueRange = 0f..0.85f,
-                                valueText = "${(prefs.wallpaperDim * 100).roundToInt()}%",
-                                onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperDim = v) } }
+                            PreferenceSwitchRow(
+                                title = "昼夜双暗角独立调节",
+                                subtitle = "分别设置浅色与深色模式下的壁纸暗角遮罩",
+                                checked = prefs.wallpaperDualDim,
+                                onCheckedChange = { v -> onUpdatePrefs { it.copy(wallpaperDualDim = v) } }
                             )
+                            if (prefs.wallpaperDualDim) {
+                                GroupDivider()
+                                MirageSliderRow(
+                                    title = "白天暗角遮罩",
+                                    value = prefs.wallpaperDayDim,
+                                    valueRange = 0f..0.85f,
+                                    valueText = "${(prefs.wallpaperDayDim * 100).roundToInt()}%",
+                                    onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperDayDim = v) } }
+                                )
+                                GroupDivider()
+                                MirageSliderRow(
+                                    title = "夜间暗角遮罩",
+                                    value = prefs.wallpaperNightDim,
+                                    valueRange = 0f..0.85f,
+                                    valueText = "${(prefs.wallpaperNightDim * 100).roundToInt()}%",
+                                    onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperNightDim = v) } }
+                                )
+                            } else {
+                                GroupDivider()
+                                MirageSliderRow(
+                                    title = "壁纸暗角遮罩",
+                                    subtitle = "确保文字与图标清晰可读",
+                                    value = prefs.wallpaperDim,
+                                    valueRange = 0f..0.85f,
+                                    valueText = "${(prefs.wallpaperDim * 100).roundToInt()}%",
+                                    onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperDim = v) } }
+                                )
+                            }
                             GroupDivider()
                             MirageSliderRow(
                                 title = "卡片表面不透明度",
@@ -409,6 +449,30 @@ fun ThemeSettingsScreen(
                                 valueRange = 0.35f..1.0f,
                                 valueText = "${(prefs.wallpaperCardOpacity * 100).roundToInt()}%",
                                 onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperCardOpacity = v) } }
+                            )
+                            GroupDivider()
+                            PreferenceRow(
+                                title = "从壁纸提取主题强调色",
+                                subtitle = "自动采样当前壁纸主色调并应用到全局 Monet 种子",
+                                icon = Icons.Rounded.Colorize,
+                                onClick = {
+                                    scope.launch {
+                                        val hsl = withContext(Dispatchers.IO) {
+                                            extractDominantHsl(prefs.wallpaperPath)
+                                        }
+                                        if (hsl != null) {
+                                            onUpdatePrefs {
+                                                it.copy(
+                                                    dynamicColor = true,
+                                                    accentColor = "custom",
+                                                    customHue = hsl[0],
+                                                    customSaturation = hsl[1].coerceIn(0.35f, 0.95f),
+                                                    customLightness = hsl[2].coerceIn(0.42f, 0.65f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             )
                         }
                     }
@@ -435,6 +499,40 @@ fun ThemeSettingsScreen(
                         onSelect = { p: String -> onUpdatePrefs { it.copy(motionPreset = p) } }
                     )
                 }
+            }
+        }
+
+        // 7. Home Display Privacy & Reset (borrowed from FinaSU HomeDisplaySettings & WallpaperCoui)
+        item { GroupCategoryLabel("概览显示与重置") }
+        item {
+            MirageGroupCard {
+                PreferenceSwitchRow(
+                    title = "首页敏感信息脱敏",
+                    subtitle = "隐藏内核版本与 Root / Zygisk 环境详情，方便安全截图分享",
+                    icon = Icons.Rounded.VisibilityOff,
+                    checked = prefs.hideOverviewSensitive,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(hideOverviewSensitive = v) } }
+                )
+                GroupDivider()
+                PreferenceRow(
+                    title = "恢复默认外观与壁纸设置",
+                    subtitle = "重置界面流派、配色种子、动效与壁纸参数为默认值",
+                    icon = Icons.Rounded.RestartAlt,
+                    onClick = {
+                        if (prefs.wallpaperPath.isNotBlank()) {
+                            runCatching { File(prefs.wallpaperPath).delete() }
+                        }
+                        onUpdatePrefs {
+                            UiPreferences(
+                                language = it.language,
+                                defaultPropMode = it.defaultPropMode,
+                                defaultMountNs = it.defaultMountNs,
+                                autoRestartOnSave = it.autoRestartOnSave,
+                                customHubUrl = it.customHubUrl
+                            )
+                        }
+                    }
+                )
             }
         }
     }
@@ -848,3 +946,40 @@ private fun PaletteAndSpecControls(
         )
     }
 }
+
+private fun extractDominantHsl(path: String): FloatArray? = runCatching {
+    val file = File(path)
+    if (!file.exists()) return null
+    val opts = BitmapFactory.Options().apply { inSampleSize = 16 }
+    val bmp = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+    var rSum = 0L
+    var gSum = 0L
+    var bSum = 0L
+    var count = 0L
+    val stepX = (bmp.width / 24).coerceAtLeast(1)
+    val stepY = (bmp.height / 24).coerceAtLeast(1)
+    var y = 0
+    while (y < bmp.height) {
+        var x = 0
+        while (x < bmp.width) {
+            val px = bmp.getPixel(x, y)
+            val r = (px shr 16) and 0xFF
+            val g = (px shr 8) and 0xFF
+            val b = px and 0xFF
+            val maxC = maxOf(r, g, b)
+            val minC = minOf(r, g, b)
+            val weight = if (maxC - minC > 24 && maxC > 35 && minC < 225) 3L else 1L
+            rSum += r * weight
+            gSum += g * weight
+            bSum += b * weight
+            count += weight
+            x += stepX
+        }
+        y += stepY
+    }
+    bmp.recycle()
+    if (count == 0L) return null
+    val outHsl = FloatArray(3)
+    ColorUtils.RGBToHSL((rSum / count).toInt(), (gSum / count).toInt(), (bSum / count).toInt(), outHsl)
+    outHsl
+}.getOrNull()

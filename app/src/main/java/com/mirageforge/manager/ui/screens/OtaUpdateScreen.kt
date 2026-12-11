@@ -54,6 +54,7 @@ import com.mirageforge.manager.ui.components.LiquidPrimaryButton
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.components.StatusPill
 import com.mirageforge.manager.ui.components.TacticalCard
+import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
@@ -213,12 +214,21 @@ fun OtaUpdateScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        if (running) onShowToast("模块正在刷入中，请等待完成后再返回") else onBack()
+                if (palette.isCoui) {
+                    CouiTopBarBackButton(
+                        onClick = {
+                            if (running) onShowToast("模块正在刷入中，请等待完成后再返回") else onBack()
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                } else {
+                    IconButton(
+                        onClick = {
+                            if (running) onShowToast("模块正在刷入中，请等待完成后再返回") else onBack()
+                        }
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
                     }
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
                 }
                 Column {
                     Text("模块在线更新 (OTA)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)

@@ -12,6 +12,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.composed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -81,6 +84,11 @@ import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider as CouiDivider
+import com.itos.coui.motion.couiPressMotion
+import com.itos.coui.motion.couiTouchMotion
+import com.itos.coui.motion.rememberCouiPressMotion
+import com.itos.coui.motion.rememberCouiTouchMotion
 import com.itos.coui.menu.CouiMenuItem
 import com.itos.coui.menu.Menu as CouiMenu
 import com.itos.coui.menu.couiMenuAnchor
@@ -216,6 +224,7 @@ fun MirageCanvasBackdrop() {
                     bitmap = bitmap,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    alpha = palette.wallpaperOpacity.coerceIn(0.15f, 1f),
                     modifier = Modifier
                         .fillMaxSize()
                         .then(
@@ -270,6 +279,24 @@ fun MirageCanvasBackdrop() {
     }
 }
 
+
+fun Modifier.miragePressScale(
+    interactionSource: InteractionSource,
+    enabled: Boolean = true,
+    pressedScale: Float = 0.96f
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (enabled && pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "miragePressScale"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
 @Composable
 fun GroupCategoryLabel(text: String) {
     val palette = LocalMiragePalette.current
@@ -306,7 +333,16 @@ fun MirageGroupCard(
         palette.isMiuix -> RoundedCornerShape(18.dp)
         else -> RoundedCornerShape(24.dp)
     }
-    val bgColor = if (palette.isCoui) CouiPageDefaults.themeColors(CouiTheme.isDark).card else palette.cardBg
+    val bgColor = if (palette.isCoui) {
+        val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
+        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+            base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.35f, 1f))
+        } else {
+            base
+        }
+    } else {
+        palette.cardBg
+    }
     val borderMod = if (!palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled) {
         Modifier.border(
             1.dp,
@@ -675,11 +711,15 @@ fun PreferenceSwitchRow(
 @Composable
 fun GroupDivider() {
     val palette = LocalMiragePalette.current
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 18.dp),
-        thickness = 0.6.dp,
-        color = palette.divider
-    )
+    if (palette.isCoui) {
+        CouiDivider(startIndent = 18.dp)
+    } else {
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 18.dp),
+            thickness = 0.6.dp,
+            color = palette.divider
+        )
+    }
 }
 
 @Composable
@@ -696,10 +736,26 @@ fun DualStyleHeroStatusCard(
         val fg = if (active) palette.heroGreenFg else palette.amber
         val shape = if (palette.isCoui) CouiPageDefaults.shape else RoundedCornerShape(20.dp)
         val source = remember { MutableInteractionSource() }
+        val motion = rememberCouiTouchMotion(palette.isCoui)
+        val press = rememberCouiPressMotion()
+        val motionMod = if (palette.isCoui) {
+            Modifier
+                .graphicsLayer {
+                    scaleX = motion.scaleX.value + press.scale.value - 1f
+                    scaleY = motion.scaleY.value + press.scale.value - 1f
+                    translationX = motion.translationX.value
+                    translationY = motion.translationY.value
+                }
+                .couiTouchMotion(motion, true)
+                .couiPressMotion(press, true)
+        } else {
+            Modifier
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
+                .then(motionMod)
                 .clip(shape)
                 .background(bg)
                 .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source) else Modifier)
@@ -1048,17 +1104,22 @@ fun LiquidPrimaryButton(
         }
         return
     }
+    val haptic = LocalHapticFeedback.current
     val shape = if (palette.isMiuix) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
     val source = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
+            .miragePressScale(source, enabled)
             .clip(shape)
             .background(if (enabled) palette.accent else palette.textMuted.copy(alpha = 0.4f))
             .clickable(
                 interactionSource = source,
-                indication = androidx.compose.foundation.LocalIndication.current,
+                indication = null,
                 enabled = enabled,
-                onClick = onClick
+                onClick = {
+                    if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1097,10 +1158,16 @@ fun MirageSecondaryButton(
             Text(text, color = fg, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     } else {
+        val haptic = LocalHapticFeedback.current
+        val source = remember { MutableInteractionSource() }
         OutlinedButton(
-            onClick = onClick,
-            modifier = modifier,
+            onClick = {
+                if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+            modifier = modifier.miragePressScale(source, enabled),
             enabled = enabled,
+            interactionSource = source,
             shape = RoundedCornerShape(if (palette.isMiuix) 12.dp else 18.dp),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {

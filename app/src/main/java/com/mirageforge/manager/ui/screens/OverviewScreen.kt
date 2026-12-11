@@ -44,7 +44,14 @@ import com.mirageforge.manager.ui.components.GroupDivider
 import com.mirageforge.manager.ui.components.LargePageHeader
 import com.mirageforge.manager.ui.components.MirageGroupCard
 import com.mirageforge.manager.ui.components.PreferenceRow
+import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.itos.coui.effect.couiButtonFeedback
+import com.mirageforge.manager.ui.components.miragePressScale
 
 /**
  * Clean Overview Screen combining LSPosed/KSU visual clarity with FinaSU's 2-column metric cards.
@@ -92,8 +99,14 @@ fun OverviewScreen(
             LargePageHeader(
                 title = "MirageForge",
                 trailing = {
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = palette.textSecondary)
+                    if (palette.isCoui) {
+                        CouiTopBarCircleButton(onClick = onRefresh) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新")
+                        }
+                    } else {
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "刷新", tint = palette.textSecondary)
+                        }
                     }
                 }
             )
@@ -176,14 +189,18 @@ fun OverviewScreen(
                 )
                 InfoField(
                     title = "内核版本",
-                    value = host.kernelRelease.ifBlank { "-" }
+                    value = if (state.prefs.hideOverviewSensitive) "已隐藏（脱敏模式）" else host.kernelRelease.ifBlank { "-" }
                 )
                 InfoField(
                     title = "Root 与 Zygisk 环境",
-                    value = listOf(
-                        "${host.rootManager} ${host.rootVersion}".trim(),
-                        "${host.zygiskImpl} ${host.zygiskVersion}".trim()
-                    ).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "-" }
+                    value = if (state.prefs.hideOverviewSensitive) {
+                        "已隐藏（脱敏模式）"
+                    } else {
+                        listOf(
+                            "${host.rootManager} ${host.rootVersion}".trim(),
+                            "${host.zygiskImpl} ${host.zygiskVersion}".trim()
+                        ).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "-" }
+                    }
                 )
             }
         }
@@ -228,12 +245,23 @@ private fun OverviewMetricCard(
     onClick: () -> Unit
 ) {
     val palette = LocalMiragePalette.current
+    val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
     val shape = if (palette.isCoui) CouiPageDefaults.shape else RoundedCornerShape(if (palette.isMiuix) 18.dp else 22.dp)
     Column(
         modifier = modifier
+            .miragePressScale(source)
             .clip(shape)
             .background(palette.cardBg)
-            .clickable(onClick = onClick)
+            .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source) else Modifier)
+            .clickable(
+                interactionSource = source,
+                indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                onClick = {
+                    if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

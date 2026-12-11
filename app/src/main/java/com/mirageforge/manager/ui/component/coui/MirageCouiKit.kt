@@ -792,6 +792,7 @@ fun MirageCouiFab(
     icon: @Composable () -> Unit,
     label: String,
     modifier: Modifier = Modifier,
+    backdrop: CouiBackdrop? = null,
     size: Dp = 48.dp,
 ) {
     val labelStart = 48.dp
@@ -821,7 +822,6 @@ fun MirageCouiFab(
         }
     }
 
-    val backdrop = LocalMirageCouiBackdrop.current
     if (Build.VERSION.SDK_INT >= 34 && backdrop != null) {
         val renderer = remember {
             runCatching { CouiFloatingRenderer.standalone() }.getOrElse { error ->
