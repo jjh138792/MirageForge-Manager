@@ -89,6 +89,7 @@ import com.mirageforge.manager.ui.components.PreferenceSwitchRow
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.theme.FptThemeCodec
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 import com.mirageforge.manager.ui.theme.MirageAccents
 import com.mirageforge.manager.ui.theme.hslToColor
 import com.mirageforge.manager.ui.theme.rememberMirageColorScheme
@@ -454,15 +455,15 @@ fun ThemeSettingsScreen(
                 }
                 GroupDivider()
                 PreferenceSwitchRow(
-                    title = "Prism 2.0 AGSL 棱镜切边与触点光波",
-                    subtitle = "Android 13+ 实时色散切边与触点涟漪，低版本自动降级渐变描边",
+                    title = tr("Prism 2.0 AGSL 棱镜切边与触点光波", "Prism 2.0 AGSL Chromatic Rim & Touch Ripple"),
+                    subtitle = tr("Android 13+ 实时色散切边与触点涟漪，低版本自动降级渐变描边", "Android 13+ live shader refraction; graceful gradient fallback on older OS"),
                     checked = prefs.prismShaderEnabled,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(prismShaderEnabled = v) } }
                 )
                 GroupDivider()
                 PreferenceSwitchRow(
-                    title = "陀螺仪空间微视差",
-                    subtitle = "30Hz 低通滤波随动壁纸景深与玻璃高光，息屏自动休眠零待机功耗",
+                    title = tr("陀螺仪空间微视差", "Gyroscope Spatial Micro-Parallax"),
+                    subtitle = tr("30Hz 低通滤波随动壁纸景深与玻璃高光，息屏自动休眠零待机功耗", "30Hz low-pass wallpaper depth & specular sheen; auto-sleeps on screen off"),
                     checked = prefs.prismParallaxEnabled,
                     onCheckedChange = { v -> onUpdatePrefs { it.copy(prismParallaxEnabled = v) } }
                 )
@@ -470,11 +471,11 @@ fun ThemeSettingsScreen(
         }
 
         // 5.5 Custom Wallpaper, Multi-Page Backgrounds & Layering (100% aligned with FinaSU WallpaperCoui)
-        item { GroupCategoryLabel("自定义壁纸与多页面背景") }
+        item { GroupCategoryLabel(tr("自定义壁纸与多页面背景", "Custom Wallpaper & Multi-Page Layers")) }
         item {
             MirageGroupCard {
                 PreferenceSwitchRow(
-                    title = "启用自定义应用壁纸",
+                    title = tr("启用自定义应用壁纸", "Enable Custom App Wallpaper"),
                     subtitle = if (isCoui) "开启后悬浮胶囊与按钮将实时折射壁纸背景" else "为管理器全局背景铺设自定义图片与景深",
                     icon = Icons.Rounded.Wallpaper,
                     checked = prefs.wallpaperEnabled,
@@ -713,7 +714,7 @@ fun ThemeSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "一键视觉方案",
+                        text = tr("一键视觉方案", "One-Tap Visual Presets"),
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary
                     )

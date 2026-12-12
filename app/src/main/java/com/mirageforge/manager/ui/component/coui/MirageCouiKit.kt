@@ -152,6 +152,10 @@ import com.itos.coui.scroll.rememberCouiOverscrollEffect
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.ui.graphics.SolidColor
@@ -1110,10 +1114,20 @@ fun MirageSearchBar(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            val textFieldState = rememberTextFieldState(initialText = query)
+            LaunchedEffect(query) {
+                if (textFieldState.text.toString() != query) {
+                    textFieldState.setTextAndPlaceCursorAtEnd(query)
+                }
+            }
+            LaunchedEffect(textFieldState) {
+                snapshotFlow { textFieldState.text.toString() }.collect { latest ->
+                    if (latest != query) onQueryChange(latest)
+                }
+            }
             BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = textFieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 textStyle = (if (palette.isCoui) rememberCouiTextStyle(CouiTextKind.Search) else MaterialTheme.typography.bodyMedium)
                     .copy(color = palette.textPrimary),
                 cursorBrush = SolidColor(palette.accent),

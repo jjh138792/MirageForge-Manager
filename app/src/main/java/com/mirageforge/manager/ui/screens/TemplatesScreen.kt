@@ -68,7 +68,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -111,6 +112,7 @@ import com.mirageforge.manager.ui.prism.SiliconDieBadge
 import com.mirageforge.manager.ui.prism.SiliconDieCanvas
 import com.mirageforge.manager.ui.prism.SiliconDieSpec
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 import java.util.Locale
 
 private enum class TemplateCategory(val title: String, val icon: ImageVector) {
@@ -187,9 +189,10 @@ fun TemplatesScreen(
                 allTemplates.associateWith { SiliconDieSpec.fromTemplate(it, palette.accent) }
             }
 
-            val availableFamilies = remember(templateSpecs) {
+            val allFamilyLabel = tr("全部", "All")
+            val availableFamilies = remember(templateSpecs, allFamilyLabel) {
                 val codes = templateSpecs.values.map { it.brandSpec.code to it.brandSpec.familyName }.distinctBy { it.first }
-                listOf("ALL" to "全部") + codes
+                listOf("ALL" to allFamilyLabel) + codes
             }
 
             val templates = remember(allTemplates, templateSpecs, searchQuery, selectedFamily) {
@@ -257,7 +260,7 @@ fun TemplatesScreen(
                 ) {
                     item(key = "tpl_header") {
                         LargePageHeader(
-                            title = "硅基铭牌库",
+                            title = tr("硅基铭牌库", "Silicon Spec Plates"),
                             subtitle = "${templates.size} 套全息硬件拓扑",
                             trailing = {
                                 Row(
@@ -447,7 +450,7 @@ fun TemplatesScreen(
             state.appRoutes.filterValues { it.tplId == sheetTpl.id }.keys.toList()
         }
         val labelMap = remember(state.installedApps) { state.installedApps.associate { it.pkg to it.label } }
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, skipPartiallyExpanded = true)
 
         ModalBottomSheet(
             onDismissRequest = { previewTemplate = null },

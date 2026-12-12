@@ -14,6 +14,12 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -60,7 +66,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -573,8 +578,7 @@ fun SegmentedTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
-    onTextLayout: (TextLayoutResult) -> Unit = {},
+    outputTransformation: OutputTransformation? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     cursorBrush: Brush = SolidColor(colorScheme.primary),
     placeholder: @Composable (() -> Unit)? = { Text("-") },
@@ -586,6 +590,22 @@ fun SegmentedTextField(
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
     val coroutineScope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
+    val textFieldState = rememberTextFieldState(initialText = value)
+    LaunchedEffect(value) {
+        if (textFieldState.text.toString() != value) {
+            textFieldState.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+    LaunchedEffect(textFieldState) {
+        snapshotFlow { textFieldState.text.toString() }.collect { latest ->
+            if (latest != value) onValueChange(latest)
+        }
+    }
+    val lineLimits = if (singleLine) {
+        TextFieldLineLimits.SingleLine
+    } else {
+        TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines)
+    }
 
     SegmentedListItem(
         modifier = modifier
@@ -602,8 +622,7 @@ fun SegmentedTextField(
                     Text(text = label, color = if (isError) colorScheme.error else colors.contentColor)
                 }
                 BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
+                    state = textFieldState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester)
@@ -622,16 +641,12 @@ fun SegmentedTextField(
                         lineHeight = MaterialTheme.typography.bodyMedium.lineHeight
                     ),
                     keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    singleLine = singleLine,
-                    maxLines = maxLines,
-                    minLines = minLines,
-                    visualTransformation = visualTransformation,
-                    onTextLayout = onTextLayout,
+                    lineLimits = lineLimits,
+                    outputTransformation = outputTransformation,
                     interactionSource = interactionSource,
                     cursorBrush = cursorBrush,
-                    decorationBox = { innerTextField ->
-                        if (value.isEmpty() && placeholder != null) {
+                    decorator = { innerTextField ->
+                        if (textFieldState.text.isEmpty() && placeholder != null) {
                             Box(contentAlignment = Alignment.CenterStart) {
                                 CompositionLocalProvider(
                                     LocalContentColor provides colors.supportingContentColor

@@ -1,6 +1,14 @@
 package com.mirageforge.manager.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import com.mirageforge.manager.ui.theme.tr
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -121,8 +129,8 @@ fun FlightRadarScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         LargePageHeader(
-            title = "幻境探针",
-            subtitle = "点阵示波遥测 · 实时 UDS 日志 · 红队内核体检",
+            title = tr("幻境探针", "Flight Radar"),
+            subtitle = tr("点阵示波遥测 · 实时 UDS 日志 · 红队内核体检", "Dot-Matrix Telemetry · Live UDS Logs · Kernel Audit"),
             onBack = onBack,
             trailing = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -139,16 +147,26 @@ fun FlightRadarScreen(
         Box(modifier = Modifier.padding(horizontal = PrismTokens.ScreenHorizontalGutter, vertical = 4.dp)) {
             SegmentedOptionRow(
                 options = listOf(
-                    "0" to "冷启动 (${state.sessions.size})",
-                    "1" to "实时流 (${state.liveLogs.size})",
-                    "2" to "红队体检"
+                    "0" to tr("冷启动 (${state.sessions.size})", "Cold-Start (${state.sessions.size})"),
+                    "1" to tr("实时流 (${state.liveLogs.size})", "Live Stream (${state.liveLogs.size})"),
+                    "2" to tr("红队体检", "Red-Team Audit")
                 ),
                 selectedKey = subTab.toString(),
                 onSelect = { subTab = it.toIntOrNull() ?: 0 }
             )
         }
 
-        when (subTab) {
+        AnimatedContent(
+            targetState = subTab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                val forward = targetState > initialState
+                (slideInHorizontally(tween(240)) { if (forward) it / 5 else -it / 5 } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(200)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
+            },
+            label = "radarSubTab"
+        ) { activeSubTab ->
+        when (activeSubTab) {
             0 -> {
                 val zeroResCount = remember(state.sessions) { state.sessions.count { it.zeroResidence } }
                 val avgMs = remember(state.sessions) {
@@ -156,7 +174,7 @@ fun FlightRadarScreen(
                 }
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = PrismTokens.ScreenHorizontalGutter,
                         end = PrismTokens.ScreenHorizontalGutter,
@@ -188,7 +206,7 @@ fun FlightRadarScreen(
                                         )
                                         Column {
                                             Text(
-                                                text = "冷启动管线示波器",
+                                                text = tr("冷启动管线示波器", "Cold-Start Pipeline Oscilloscope"),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = palette.textPrimary
@@ -265,7 +283,7 @@ fun FlightRadarScreen(
                 }
 
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = PrismTokens.ScreenHorizontalGutter,
                         end = PrismTokens.ScreenHorizontalGutter,
@@ -363,7 +381,7 @@ fun FlightRadarScreen(
 
             else -> {
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = PrismTokens.ScreenHorizontalGutter,
                         end = PrismTokens.ScreenHorizontalGutter,
@@ -379,7 +397,7 @@ fun FlightRadarScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "选择目标应用执行红队内核体检 (audit.process)",
+                                    text = tr("选择目标应用执行红队内核体检 (audit.process)", "Select Target App for Kernel Audit (audit.process)"),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.accent
@@ -434,7 +452,7 @@ fun FlightRadarScreen(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("执行红队内核体检")
+                                            Text(tr("执行红队内核体检", "Run Red-Team Audit"))
                                         }
                                     }
                                 }
@@ -449,6 +467,7 @@ fun FlightRadarScreen(
                     }
                 }
             }
+        }
         }
     }
 }

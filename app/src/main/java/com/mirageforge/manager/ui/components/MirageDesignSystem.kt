@@ -117,6 +117,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -1318,10 +1320,20 @@ fun MirageSliderRow(
                 dark = CouiTheme.isDark,
             )
         } else {
+            val sliderState = remember(valueRange) {
+                SliderState(value = clamped, valueRange = valueRange)
+            }
+            LaunchedEffect(clamped) {
+                if (kotlin.math.abs(sliderState.value - clamped) > 0.0001f) {
+                    sliderState.value = clamped
+                }
+            }
             Slider(
-                value = clamped,
-                onValueChange = onValueChange,
-                valueRange = valueRange,
+                state = sliderState,
+                onValueChange = { next ->
+                    sliderState.value = next
+                    onValueChange(next)
+                },
                 colors = SliderDefaults.colors(
                     thumbColor = palette.accent,
                     activeTrackColor = palette.accent

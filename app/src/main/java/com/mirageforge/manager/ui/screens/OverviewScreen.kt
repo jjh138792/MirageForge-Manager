@@ -93,6 +93,7 @@ import com.mirageforge.manager.ui.prism.PrismTokens
 import com.mirageforge.manager.ui.prism.SiliconDieCanvas
 import com.mirageforge.manager.ui.prism.SiliconDieSpec
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

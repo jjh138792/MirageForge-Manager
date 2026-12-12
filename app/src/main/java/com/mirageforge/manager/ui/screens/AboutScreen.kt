@@ -43,6 +43,7 @@ import com.mirageforge.manager.ui.components.LargePageHeader
 import com.mirageforge.manager.ui.components.MirageGroupCard
 import com.mirageforge.manager.ui.components.PreferenceRow
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 
 private data class OpenSourceCredit(
     val name: String,
@@ -100,7 +101,7 @@ fun AboutScreen(
         contentPadding = PaddingValues(bottom = 112.dp)
     ) {
         item {
-            LargePageHeader(title = "关于", onBack = onBack)
+            LargePageHeader(title = tr("关于", "About"), onBack = onBack)
         }
 
         // Centered Hero Logo & Brand Block (FinaSU-inspired clean aesthetic)

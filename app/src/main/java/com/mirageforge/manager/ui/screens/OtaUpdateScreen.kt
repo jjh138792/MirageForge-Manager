@@ -57,6 +57,7 @@ import com.mirageforge.manager.ui.components.StatusPill
 import com.mirageforge.manager.ui.components.TacticalCard
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

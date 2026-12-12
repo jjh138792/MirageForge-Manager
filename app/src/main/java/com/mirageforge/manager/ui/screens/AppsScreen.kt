@@ -45,7 +45,7 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -98,6 +98,7 @@ import com.mirageforge.manager.ui.prism.PrismTokens
 import com.mirageforge.manager.ui.prism.SiliconDieBadge
 import com.mirageforge.manager.ui.prism.SiliconDieSpec
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 
 /**
  * MirageForge Prism 2.0 应用幻化页（高呼吸列表 × 虚拟设备机架双视图）：
@@ -175,7 +176,7 @@ fun AppsScreen(
                 }
             )
         } else {
-            val filteredApps = remember(state.installedApps, query, filterTab, routeMap) {
+            val filteredApps = remember(state.installedApps, query, filterTab, routeMap, runtimeMap) {
                 val q = query.trim().lowercase()
                 state.installedApps.filter { app ->
                     val matchesQuery = q.isEmpty() ||
@@ -187,13 +188,19 @@ fun AppsScreen(
                         else -> !app.isSystem || routeMap.containsKey(app.pkg)
                     }
                     matchesQuery && matchesFilter
-                }
+                }.sortedWith(
+                    compareByDescending<InstalledAppInfo> { routeMap[it.pkg]?.tplId?.isNotBlank() == true }
+                        .thenByDescending { routeMap.containsKey(it.pkg) }
+                        .thenByDescending { runtimeMap[it.pkg]?.pids?.isNotEmpty() == true }
+                        .thenBy { it.isSystem }
+                        .thenBy { it.label.lowercase() }
+                )
             }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 LargePageHeader(
-                    title = if (rackView) "虚拟设备机架" else "应用幻化",
-                    subtitle = "已幻化 ${routeMap.size} 款 · 当前显示 ${if (rackView) routeMap.size else filteredApps.size} 款",
+                    title = if (rackView) tr("虚拟设备机架", "Virtual Device Racks") else tr("应用幻化", "App Cloaking"),
+                    subtitle = tr("已幻化 ${routeMap.size} 款 · 当前显示 ${if (rackView) routeMap.size else filteredApps.size} 款", "${routeMap.size} cloaked · Showing ${if (rackView) routeMap.size else filteredApps.size}"),
                     trailing = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +209,7 @@ fun AppsScreen(
                             if (palette.isCoui) {
                                 CouiTopBarCircleButton(onClick = { rackView = !rackView }) {
                                     Icon(
-                                        imageVector = if (rackView) Icons.Rounded.ViewList else Icons.Rounded.Layers,
+                                        imageVector = if (rackView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.Layers,
                                         contentDescription = if (rackView) "切回高呼吸列表" else "切换虚拟设备机架"
                                     )
                                 }
@@ -221,7 +228,7 @@ fun AppsScreen(
                             } else {
                                 IconButton(onClick = { rackView = !rackView }) {
                                     Icon(
-                                        imageVector = if (rackView) Icons.Rounded.ViewList else Icons.Rounded.Layers,
+                                        imageVector = if (rackView) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.Layers,
                                         contentDescription = if (rackView) "切回高呼吸列表" else "切换虚拟设备机架",
                                         tint = if (rackView) palette.accent else palette.textSecondary
                                     )
@@ -247,15 +254,19 @@ fun AppsScreen(
                 MirageSearchBar(
                     query = query,
                     onQueryChange = { query = it },
-                    placeholder = if (rackView) "搜索机架模板或已幻化应用..." else "搜索应用名称或包名...",
+                    placeholder = if (rackView) tr("搜索机架模板或已幻化应用...", "Search racks or cloaked apps...") else tr("搜索应用名称或包名...", "Search app name or package..."),
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
 
-                if (!rackView) {
+                AnimatedVisibility(
+                    visible = !rackView,
+                    enter = fadeIn(tween(180)) + expandVertically(),
+                    exit = fadeOut(tween(150)) + shrinkVertically()
+                ) {
                     val chips = listOf(
-                        0 to "全部应用",
-                        1 to "仅已幻化 (${routeMap.size})",
-                        2 to "系统应用"
+                        0 to tr("全部应用", "All Apps"),
+                        1 to tr("仅已幻化 (${routeMap.size})", "Cloaked (${routeMap.size})"),
+                        2 to tr("系统应用", "System Apps")
                     )
                     Row(
                         modifier = Modifier
@@ -339,7 +350,17 @@ fun AppsScreen(
                     }
                 }
 
-                if (rackView) {
+                AnimatedContent(
+                    targetState = rackView,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec = {
+                        val toRack = targetState
+                        (slideInHorizontally(tween(240)) { if (toRack) it / 5 else -it / 5 } + fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(200)) { if (toRack) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                    },
+                    label = "appsRackToggle"
+                ) { isRack ->
+                if (isRack) {
                     val groupedByTemplate = remember(state.installedApps, routeMap, state.templates, query) {
                         val q = query.trim().lowercase()
                         val installedByPkg = state.installedApps.associateBy { it.pkg }
@@ -367,7 +388,7 @@ fun AppsScreen(
 
                     LazyColumn(
                         overscrollEffect = rememberMirageOverscrollEffect(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 6.dp, bottom = 132.dp),
                         verticalArrangement = Arrangement.spacedBy(PrismTokens.BentoGap)
                     ) {
@@ -520,14 +541,14 @@ fun AppsScreen(
                     // 高呼吸应用列表视图
                     LazyColumn(
                         overscrollEffect = rememberMirageOverscrollEffect(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 132.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         if (filteredApps.isEmpty()) {
                             item(key = "apps_empty") {
                                 MirageEmptyState(
-                                    icon = Icons.Rounded.ViewList,
+                                    icon = Icons.AutoMirrored.Rounded.ViewList,
                                     title = "未找到匹配应用",
                                     subtitle = "尝试切换顶部分类筛选或更换搜索关键词。"
                                 )
@@ -654,6 +675,7 @@ fun AppsScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

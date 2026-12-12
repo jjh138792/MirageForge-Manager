@@ -92,6 +92,7 @@ import com.mirageforge.manager.ui.components.PreferenceRow
 import com.mirageforge.manager.ui.components.PreferenceSwitchRow
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import com.mirageforge.manager.ui.theme.tr
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -201,7 +202,7 @@ private fun MainSettingsList(
         contentPadding = PaddingValues(bottom = 112.dp)
     ) {
         item {
-            LargePageHeader(title = "设置", subtitle = "2.0.0 · 蜃楼工坊")
+            LargePageHeader(title = tr("设置", "Settings"), subtitle = tr("2.0.0 · 蜃楼工坊", "2.0.0 · MirageForge"))
         }
 
         // 借鉴 FinaSU SettingsCategoryGrid：顶部 4 列快捷入口网格
@@ -214,14 +215,14 @@ private fun MainSettingsList(
             )
         }
 
-        item { GroupCategoryLabel("语言") }
+        item { GroupCategoryLabel(tr("语言", "Language")) }
         item {
             MirageGroupCard {
                 AdaptiveDropdownRow(
-                    title = "语言",
+                    title = tr("语言", "Language"),
                     icon = Icons.Rounded.Language,
                     options = listOf(
-                        "auto" to "跟随系统",
+                        "auto" to tr("跟随系统", "Follow System"),
                         "zh-CN" to "简体中文",
                         "zh-TW" to "繁體中文",
                         "en-US" to "English"
@@ -232,12 +233,12 @@ private fun MainSettingsList(
             }
         }
 
-        item { GroupCategoryLabel("主题") }
+        item { GroupCategoryLabel(tr("主题", "Appearance")) }
         item {
             MirageGroupCard {
                 AdaptiveDropdownRow(
-                    title = "界面风格",
-                    subtitle = "选择应用的界面风格",
+                    title = tr("界面风格", "UI Style"),
+                    subtitle = tr("选择应用的界面风格", "Choose interface design language"),
                     icon = Icons.Rounded.DashboardCustomize,
                     options = listOf(
                         "coui" to "COUI 17",
@@ -361,7 +362,7 @@ private fun AutoSpoofSubPage(
     ) {
         item {
             LargePageHeader(
-                title = "新应用自动托管",
+                title = tr("新应用自动托管", "Auto-Spoof New Apps"),
                 subtitle = "仅在新安装第三方应用时自动写入单应用路由",
                 onBack = onBack
             )
@@ -525,7 +526,7 @@ private fun BackupSubPage(
         contentPadding = PaddingValues(bottom = 112.dp)
     ) {
         item {
-            LargePageHeader(title = "备份与还原", onBack = onBack)
+            LargePageHeader(title = tr("备份与还原", "Backup & Restore"), onBack = onBack)
         }
         item {
             MirageGroupCard {
@@ -651,9 +652,9 @@ private fun SettingsCategoryGridCard(
     val haptic = LocalHapticFeedback.current
     val items = listOf(
         Triple("外观壁纸", Icons.Rounded.Palette, onOpenThemePage),
-        Triple("自动托管", Icons.Rounded.AutoMode, onOpenAutoSpoofPage),
-        Triple("备份还原", Icons.Rounded.Backup, onOpenBackupPage),
-        Triple("幻境探针", Icons.Rounded.Radar, onOpenProbe)
+        Triple(tr("自动托管", "Auto-Spoof"), Icons.Rounded.AutoMode, onOpenAutoSpoofPage),
+        Triple(tr("备份还原", "Backup"), Icons.Rounded.Backup, onOpenBackupPage),
+        Triple(tr("幻境探针", "Radar"), Icons.Rounded.Radar, onOpenProbe)
     )
     MirageGroupCard {
         Row(

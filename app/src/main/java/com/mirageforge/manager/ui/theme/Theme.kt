@@ -489,7 +489,8 @@ fun MirageTheme(
                 LocalEnableFloatingBottomBarBlur provides prefs.liquidGlassEnabled,
                 LocalContentColor provides bridgedPalette.textPrimary,
                 LocalMiragePalette provides bridgedPalette,
-                LocalPrismTilt provides prismTiltState
+                LocalPrismTilt provides prismTiltState,
+                LocalAppLang provides resolveAppLang(prefs.language)
             ) {
                 if (isCoui) {
                     val couiCapabilities = remember(context) { CouiCapabilities.from(context) }

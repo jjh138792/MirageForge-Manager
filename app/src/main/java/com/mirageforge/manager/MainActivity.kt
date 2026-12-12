@@ -11,6 +11,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
+import com.mirageforge.manager.ui.theme.trText
+import com.mirageforge.manager.ui.theme.tr
+import com.mirageforge.manager.ui.theme.LocalAppLang
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -116,6 +122,7 @@ class MainActivity : ComponentActivity() {
 private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
     val state by viewModel.uiState.collectAsState()
     val palette = LocalMiragePalette.current
+    val appLang = LocalAppLang.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     val context = LocalContext.current
@@ -188,17 +195,17 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                     (context as? Activity)?.finish()
                 } else {
                     lastBackPressMs = now
-                    Toast.makeText(context, "再滑一次返回退出 MirageForge", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, trText(appLang, "再滑一次返回退出 MirageForge", "Swipe back again to exit MirageForge"), Toast.LENGTH_SHORT).show()
                 }
             }
         }
     }
 
     val tabs = listOf(
-        BottomTabItem("概览", Icons.Rounded.Home),
-        BottomTabItem("应用", Icons.Rounded.Apps, badgeCount = state.appRoutes.size),
-        BottomTabItem("模板", Icons.Rounded.Memory, badgeCount = state.templates.size),
-        BottomTabItem("设置", Icons.Rounded.Settings)
+        BottomTabItem(tr("概览", "Overview"), Icons.Rounded.Home),
+        BottomTabItem(tr("应用", "Apps"), Icons.Rounded.Apps, badgeCount = state.appRoutes.size),
+        BottomTabItem(tr("模板", "Templates"), Icons.Rounded.Memory, badgeCount = state.templates.size),
+        BottomTabItem(tr("设置", "Settings"), Icons.Rounded.Settings)
     )
 
     LaunchedEffect(Unit) {
@@ -346,16 +353,19 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         .padding(bottom = 100.dp)
                 )
 
-                if (overlayRoute.isEmpty()) {
+                AnimatedVisibility(
+                    visible = overlayRoute.isEmpty(),
+                    enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+                    exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
                     CouiFloatingBottomBar(
                         tabs = tabs,
                         selectedIndex = currentTab,
                         onSelect = { selectTab(it) },
                         backdrop = couiBackdrop,
                         floating = state.prefs.floatingDock,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(dockMotionMod)
+                        modifier = Modifier.then(dockMotionMod)
                     )
                 }
             }
@@ -385,21 +395,22 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
                 )
 
-                if (overlayRoute.isEmpty()) {
+                AnimatedVisibility(
+                    visible = overlayRoute.isEmpty(),
+                    enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+                    exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                ) {
                     if (state.prefs.floatingDock) {
                         DualStyleBottomBar(
                             tabs = tabs,
                             selectedIndex = currentTab,
                             floatingPill = true,
                             onSelect = { selectTab(it) },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .then(dockMotionMod)
+                            modifier = Modifier.then(dockMotionMod)
                         )
                     } else {
-                        NavigationBar(
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        ) {
+                        NavigationBar {
                             tabs.forEachIndexed { index, tab ->
                                 NavigationBarItem(
                                     selected = currentTab == index,
@@ -455,12 +466,16 @@ private fun Api33LiquidScaffold(
                 .padding(bottom = 100.dp, start = 16.dp, end = 16.dp)
         )
 
-        if (showBottomBar) {
+        AnimatedVisibility(
+            visible = showBottomBar,
+            enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 .let { inset -> if (inset != 0.dp) 8.dp + inset else 24.dp }
             FloatingBottomBar(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .then(dockMotionMod)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(start = 24.dp, end = 24.dp, bottom = navBottom),
