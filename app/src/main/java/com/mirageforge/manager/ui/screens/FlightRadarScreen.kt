@@ -90,7 +90,7 @@ fun FlightRadarScreen(
 
     val sessionSamples = remember(state.sessions) {
         val recent = state.sessions.take(28).reversed()
-        val maxMs = max(120L, recent.maxOfOrNull { it.totalMs } ?: 120L).toFloat()
+        val maxMs = max(120, recent.maxOfOrNull { it.totalMs } ?: 120).toFloat()
         recent.map { s ->
             val sev = when {
                 s.hasErrors -> OscilloscopeSeverity.ERROR
@@ -107,14 +107,14 @@ fun FlightRadarScreen(
 
     val liveSamples = remember(state.liveLogs) {
         val recent = state.liveLogs.take(32).reversed()
-        val maxDt = max(60L, recent.maxOfOrNull { it.effectiveDtMs } ?: 60L).toFloat()
+        val maxDt = max(60, recent.maxOfOrNull { it.effectiveDtMs } ?: 60).toFloat()
         recent.map { ev ->
             val sev = when (ev.level.lowercase()) {
                 "err", "error" -> OscilloscopeSeverity.ERROR
                 "warn" -> OscilloscopeSeverity.WARN
                 else -> if (ev.highValue) OscilloscopeSeverity.OK else OscilloscopeSeverity.NORMAL
             }
-            val norm = if (ev.effectiveDtMs <= 0L) 0.25f else (ev.effectiveDtMs.toFloat() / maxDt).coerceIn(0.18f, 1f)
+            val norm = if (ev.effectiveDtMs <= 0) 0.25f else (ev.effectiveDtMs.toFloat() / maxDt).coerceIn(0.18f, 1f)
             OscilloscopeSample(value = norm, severity = sev)
         }
     }
@@ -152,7 +152,7 @@ fun FlightRadarScreen(
             0 -> {
                 val zeroResCount = remember(state.sessions) { state.sessions.count { it.zeroResidence } }
                 val avgMs = remember(state.sessions) {
-                    if (state.sessions.isEmpty()) 0L else state.sessions.sumOf { it.totalMs } / state.sessions.size
+                    if (state.sessions.isEmpty()) 0 else state.sessions.sumOf { it.totalMs } / state.sessions.size
                 }
 
                 LazyColumn(
@@ -168,7 +168,7 @@ fun FlightRadarScreen(
                     item(key = "cold_start_scope_deck") {
                         PrismSurface(horizontalMargin = 0.dp) {
                             Column(
-                                modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                                modifier = Modifier.padding(PrismTokens.CardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
@@ -237,7 +237,7 @@ fun FlightRadarScreen(
                                     text = "暂无飞行记录仪冷启动会话。请在任意已伪装应用中开启「探针」或冷启动目标应用后点击右上角刷新。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
-                                    modifier = Modifier.padding(PrismTokens.CardInternalPadding)
+                                    modifier = Modifier.padding(PrismTokens.CardPadding)
                                 )
                             }
                         }
@@ -280,7 +280,7 @@ fun FlightRadarScreen(
                             accentOverride = if (state.isStreaming) palette.emerald else null
                         ) {
                             Column(
-                                modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                                modifier = Modifier.padding(PrismTokens.CardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Row(
@@ -341,7 +341,7 @@ fun FlightRadarScreen(
                                     text = "暂无实时日志事件，点击上方「接入实时流」监听 daemon logs。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.textSecondary,
-                                    modifier = Modifier.padding(PrismTokens.CardInternalPadding)
+                                    modifier = Modifier.padding(PrismTokens.CardPadding)
                                 )
                             }
                         }
@@ -375,7 +375,7 @@ fun FlightRadarScreen(
                     item(key = "audit_selector_card") {
                         PrismSurface(horizontalMargin = 0.dp) {
                             Column(
-                                modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                                modifier = Modifier.padding(PrismTokens.CardPadding),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
@@ -493,7 +493,7 @@ private fun SessionCard(
         onClick = { expanded = !expanded }
     ) {
         Column(
-            modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+            modifier = Modifier.padding(PrismTokens.CardPadding),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -701,7 +701,7 @@ private fun AuditReportView(report: AuditReport) {
             accentOverride = overallColor
         ) {
             Column(
-                modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                modifier = Modifier.padding(PrismTokens.CardPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -767,7 +767,7 @@ private fun AuditReportView(report: AuditReport) {
         if (report.checks.isNotEmpty()) {
             PrismSurface(horizontalMargin = 0.dp) {
                 Column(
-                    modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                    modifier = Modifier.padding(PrismTokens.CardPadding),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
@@ -815,7 +815,7 @@ private fun AuditReportView(report: AuditReport) {
         if (report.processes.isNotEmpty()) {
             PrismSurface(horizontalMargin = 0.dp) {
                 Column(
-                    modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                    modifier = Modifier.padding(PrismTokens.CardPadding),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
@@ -842,7 +842,7 @@ private fun AuditReportView(report: AuditReport) {
                 accentOverride = palette.amber
             ) {
                 Column(
-                    modifier = Modifier.padding(PrismTokens.CardInternalPadding),
+                    modifier = Modifier.padding(PrismTokens.CardPadding),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
