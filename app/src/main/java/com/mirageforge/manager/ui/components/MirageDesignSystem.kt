@@ -108,6 +108,7 @@ import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.component.coui.rememberCouiMenuHeightModifier
 import com.mirageforge.manager.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.mirageforge.manager.ui.component.material.trackPressPosition
+import com.mirageforge.manager.ui.prism.LocalPrismTilt
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -201,13 +202,16 @@ fun LargePageHeader(
  * Subtle ambient mesh backdrop ONLY when liquidGlassEnabled is on in Material mode.
  */
 @Composable
-fun MirageCanvasBackdrop() {
+fun MirageCanvasBackdrop(pageKey: String = "home") {
     val palette = LocalMiragePalette.current
-    if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
-        val wpBitmap by produceState<ImageBitmap?>(initialValue = null, palette.wallpaperPath) {
+    val tiltState = LocalPrismTilt.current
+    val parallaxActive = palette.prismParallaxEnabled && palette.liquidGlassEnabled
+    val resolvedPath = palette.activeWallpaperFor(pageKey)
+    if (palette.wallpaperEnabled && resolvedPath.isNotBlank()) {
+        val wpBitmap by produceState<ImageBitmap?>(initialValue = null, resolvedPath) {
             value = withContext(Dispatchers.IO) {
                 runCatching {
-                    val file = File(palette.wallpaperPath)
+                    val file = File(resolvedPath)
                     if (!file.exists()) return@runCatching null
                     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.absolutePath, opts)
@@ -230,6 +234,15 @@ fun MirageCanvasBackdrop() {
                     alpha = palette.wallpaperOpacity.coerceIn(0.15f, 1f),
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            if (parallaxActive) {
+                                val t = tiltState.value
+                                scaleX = 1.07f
+                                scaleY = 1.07f
+                                translationX = -t.x * 16.dp.toPx()
+                                translationY = -t.y * 16.dp.toPx()
+                            }
+                        }
                         .then(
                             if (palette.wallpaperBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 Modifier.blur(palette.wallpaperBlur.dp)
@@ -338,7 +351,7 @@ fun MirageGroupCard(
     }
     val bgColor = if (palette.isCoui) {
         val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
-        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+        if (palette.hasAnyWallpaper) {
             base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0f, 1f))
         } else {
             base
@@ -346,14 +359,25 @@ fun MirageGroupCard(
     } else {
         palette.cardBg
     }
-    val borderMod = if (!palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled) {
-        Modifier.border(
-            1.dp,
-            Brush.verticalGradient(listOf(palette.glassHighlight, palette.glassBorder)),
-            shape
-        )
-    } else {
-        Modifier
+    val borderMod = when {
+        palette.hasAnyWallpaper && palette.liquidGlassEnabled -> {
+            val rimTop = if (palette.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.45f)
+            val rimMid = Color.Transparent
+            val rimBot = palette.accent.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+            Modifier.border(
+                width = 0.75.dp,
+                brush = Brush.linearGradient(listOf(rimTop, rimMid, rimBot)),
+                shape = shape
+            )
+        }
+        !palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled -> {
+            Modifier.border(
+                1.dp,
+                Brush.verticalGradient(listOf(palette.glassHighlight, palette.glassBorder)),
+                shape
+            )
+        }
+        else -> Modifier
     }
 
     Column(
@@ -364,6 +388,64 @@ fun MirageGroupCard(
             .background(bgColor)
             .then(borderMod)
             .animateContentSize(spring(dampingRatio = palette.motionDamping, stiffness = palette.motionStiffness)),
+        content = content
+    )
+}
+
+/**
+ * Reusable Prismatic Bento Card for asymmetric dashboard grids (no outer horizontal margin).
+ */
+@Composable
+fun MirageBentoCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
+    val shape = when {
+        palette.isCoui -> CouiPageDefaults.shape
+        palette.isMiuix -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(24.dp)
+    }
+    val bgColor = if (palette.isCoui) {
+        val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
+        if (palette.hasAnyWallpaper) base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0f, 1f)) else base
+    } else {
+        palette.cardBg
+    }
+    val borderMod = when {
+        palette.hasAnyWallpaper && palette.liquidGlassEnabled -> {
+            val rimTop = if (palette.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.45f)
+            val rimBot = palette.accent.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+            Modifier.border(0.75.dp, Brush.linearGradient(listOf(rimTop, Color.Transparent, rimBot)), shape)
+        }
+        !palette.isMiuix && !palette.isCoui && palette.liquidGlassEnabled -> {
+            Modifier.border(1.dp, Brush.verticalGradient(listOf(palette.glassHighlight, palette.glassBorder)), shape)
+        }
+        else -> Modifier
+    }
+    val clickMod = if (onClick != null) {
+        Modifier
+            .miragePressScale(source, pressedScale = 0.97f)
+            .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = source, list = true) else Modifier)
+            .clickable(
+                interactionSource = source,
+                indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current,
+                onClick = {
+                    if (palette.hapticEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            )
+    } else Modifier
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(bgColor)
+            .then(borderMod)
+            .then(clickMod),
         content = content
     )
 }
@@ -735,7 +817,7 @@ fun DualStyleHeroStatusCard(
 ) {
     val palette = LocalMiragePalette.current
     if (palette.isMiuix || palette.isCoui) {
-        val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+        val hasWallpaper = palette.hasAnyWallpaper
         val baseBg = if (active) palette.heroGreenBg else palette.amber.copy(alpha = 0.16f)
         val bg = if (hasWallpaper) {
             baseBg.copy(alpha = (baseBg.alpha * palette.wallpaperCardOpacity).coerceIn(0f, 0.90f))
@@ -1067,7 +1149,7 @@ fun TacticalCard(
     }
     val defaultBg = if (palette.isCoui) {
         val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
-        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+        if (palette.hasAnyWallpaper) {
             base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0f, 1f))
         } else base
     } else palette.cardBg

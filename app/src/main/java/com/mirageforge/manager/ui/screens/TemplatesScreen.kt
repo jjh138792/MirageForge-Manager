@@ -1,5 +1,7 @@
 package com.mirageforge.manager.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -9,33 +11,42 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
@@ -47,65 +58,60 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import android.content.ClipData
-import android.content.ClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
 import com.mirageforge.manager.domain.DeviceTemplate
 import com.mirageforge.manager.ui.MirageUiState
-import com.mirageforge.manager.ui.components.GroupDivider
-import com.mirageforge.manager.ui.components.LargePageHeader
-import com.mirageforge.manager.ui.components.MirageGroupCard
-import com.mirageforge.manager.ui.components.LiquidPrimaryButton
-import com.mirageforge.manager.ui.components.SectionHeader
-import com.mirageforge.manager.ui.components.SegmentedOptionRow
-import com.mirageforge.manager.ui.components.StatusPill
-import com.mirageforge.manager.ui.components.TacticalCard
-import com.mirageforge.manager.ui.theme.LocalMiragePalette
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.platform.LocalDensity
-import com.itos.coui.effect.couiButtonFeedback
 import com.mirageforge.manager.ui.component.coui.CouiTopBarBackButton
 import com.mirageforge.manager.ui.component.coui.CouiTopBarCircleButton
 import com.mirageforge.manager.ui.component.coui.MirageCouiFab
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.lazy.itemsIndexed
 import com.mirageforge.manager.ui.component.coui.MirageEmptyState
 import com.mirageforge.manager.ui.component.coui.MirageSearchBar
-import com.mirageforge.manager.ui.components.miragePressScale
-import com.itos.coui.backdrop.couiBackdrop
-import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
+import com.mirageforge.manager.ui.components.InstalledAppIcon
+import com.mirageforge.manager.ui.components.LargePageHeader
+import com.mirageforge.manager.ui.components.LiquidPrimaryButton
 import com.mirageforge.manager.ui.components.MirageSecondaryButton
+import com.mirageforge.manager.ui.components.SegmentedOptionRow
+import com.mirageforge.manager.ui.components.StatusPill
+import com.mirageforge.manager.ui.prism.PrismPillAction
+import com.mirageforge.manager.ui.prism.PrismSurface
+import com.mirageforge.manager.ui.prism.PrismTokens
+import com.mirageforge.manager.ui.prism.SiliconDieBadge
+import com.mirageforge.manager.ui.prism.SiliconDieCanvas
+import com.mirageforge.manager.ui.prism.SiliconDieSpec
+import com.mirageforge.manager.ui.theme.LocalMiragePalette
+import java.util.Locale
 
 private enum class TemplateCategory(val title: String, val icon: ImageVector) {
     SYSTEM("系统属性与 Build", Icons.Rounded.PhoneAndroid),
@@ -115,6 +121,13 @@ private enum class TemplateCategory(val title: String, val icon: ImageVector) {
     CUSTOM("自定义属性池", Icons.Rounded.Code)
 }
 
+/**
+ * MirageForge Prism 2.0 硬件模板库（动态微架构硅基铭牌库）：
+ * - 每张模板卡实时绘制活体硅基芯片图谱（SiliconDieBadge），直观呈现核簇比例、L3 总线与 GPU 阵列
+ * - 支持按芯片家族（全部 / Snapdragon / Dimensity / Tensor / Apple / Gaming）一键筛选
+ * - 点击铭牌卡弹出光学硬件规格抽屉（ModalBottomSheet），并支持 5 分类实时预览全屏编辑器
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesScreen(
     state: MirageUiState,
@@ -130,11 +143,10 @@ fun TemplatesScreen(
     val palette = LocalMiragePalette.current
     val context = LocalContext.current
 
-    // Full-screen category editor state (matches WebUI TemplateCategoryEditor.vue!)
     var editingTemplate by remember { mutableStateOf<DeviceTemplate?>(null) }
     var isEditingExisting by remember { mutableStateOf(false) }
 
-    // Modals: Online Hub, Transfer (mf:// + Alchemy + Clone), Active Apps
+    var previewTemplate by remember { mutableStateOf<DeviceTemplate?>(null) }
     var showOnlineHub by remember { mutableStateOf(false) }
     var showTransferModal by remember { mutableStateOf(false) }
     var activeAppsTpl by remember { mutableStateOf<DeviceTemplate?>(null) }
@@ -169,21 +181,36 @@ fun TemplatesScreen(
         } else {
             val allTemplates = state.templateList
             var searchQuery by remember { mutableStateOf("") }
-            val templates = remember(allTemplates, searchQuery) {
+            var selectedFamily by remember { mutableStateOf("ALL") }
+
+            val templateSpecs = remember(allTemplates, palette.accent) {
+                allTemplates.associateWith { SiliconDieSpec.fromTemplate(it, palette.accent) }
+            }
+
+            val availableFamilies = remember(templateSpecs) {
+                val codes = templateSpecs.values.map { it.brandSpec.code to it.brandSpec.familyName }.distinctBy { it.first }
+                listOf("ALL" to "全部") + codes
+            }
+
+            val templates = remember(allTemplates, templateSpecs, searchQuery, selectedFamily) {
                 val q = searchQuery.trim().lowercase()
-                if (q.isEmpty()) allTemplates
-                else allTemplates.filter { tpl ->
-                    tpl.name.lowercase().contains(q) ||
+                allTemplates.filter { tpl ->
+                    val familyMatch = selectedFamily == "ALL" || templateSpecs[tpl]?.brandSpec?.code == selectedFamily
+                    val queryMatch = q.isEmpty() ||
+                        tpl.name.lowercase().contains(q) ||
                         tpl.id.lowercase().contains(q) ||
                         tpl.brand.lowercase().contains(q) ||
                         tpl.model.lowercase().contains(q) ||
-                        tpl.socModel.lowercase().contains(q)
+                        tpl.socModel.lowercase().contains(q) ||
+                        tpl.glRenderer.lowercase().contains(q)
+                    familyMatch && queryMatch
                 }
             }
+
             val listState = rememberLazyListState()
-            var expandedTplId by remember { mutableStateOf<String?>(null) }
             val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
             var fabExpanded by remember { mutableStateOf(true) }
+
             LaunchedEffect(listState, thresholdPx) {
                 var lastIdx = listState.firstVisibleItemIndex
                 var lastOff = listState.firstVisibleItemScrollOffset
@@ -208,7 +235,8 @@ fun TemplatesScreen(
             }
 
             val listBackdrop = if (palette.isCoui) rememberCouiBackdrop() else null
-            val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+            val hasWallpaper = palette.hasAnyWallpaper
+
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     overscrollEffect = rememberMirageOverscrollEffect(),
@@ -224,12 +252,12 @@ fun TemplatesScreen(
                                 Modifier
                             }
                         ),
-                    contentPadding = PaddingValues(bottom = 132.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(bottom = 136.dp),
+                    verticalArrangement = Arrangement.spacedBy(PrismTokens.BentoGap)
                 ) {
-                    item {
+                    item(key = "tpl_header") {
                         LargePageHeader(
-                            title = "模板",
+                            title = "硅基铭牌库",
                             subtitle = "${templates.size} 套全息硬件拓扑",
                             trailing = {
                                 Row(
@@ -267,12 +295,49 @@ fun TemplatesScreen(
                     }
 
                     if (allTemplates.isNotEmpty()) {
-                        item(key = "tpl_search_bar") {
-                            MirageSearchBar(
-                                query = searchQuery,
-                                onQueryChange = { searchQuery = it },
-                                placeholder = "搜索模板名称、品牌、型号或芯片..."
-                            )
+                        item(key = "tpl_search_and_filter") {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                MirageSearchBar(
+                                    query = searchQuery,
+                                    onQueryChange = { searchQuery = it },
+                                    placeholder = "搜索铭牌名称、品牌、SoC 或 GPU..."
+                                )
+                                if (availableFamilies.size > 2) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState())
+                                            .padding(horizontal = PrismTokens.ScreenHorizontalGutter),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        availableFamilies.forEach { (code, label) ->
+                                            val selected = selectedFamily == code
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (selected) palette.accent.copy(alpha = if (palette.isDark) 0.28f else 0.16f)
+                                                        else palette.textPrimary.copy(alpha = if (palette.isDark) 0.08f else 0.05f)
+                                                    )
+                                                    .border(
+                                                        width = if (selected) 1.dp else 0.5.dp,
+                                                        color = if (selected) palette.accent.copy(alpha = 0.65f) else palette.divider,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable { selectedFamily = code }
+                                                    .padding(horizontal = 13.dp, vertical = 7.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = if (selected) palette.accent else palette.textSecondary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -280,11 +345,11 @@ fun TemplatesScreen(
                         item(key = "tpl_empty_state") {
                             MirageEmptyState(
                                 icon = Icons.Rounded.Memory,
-                                title = if (allTemplates.isEmpty()) "模板库为空" else "未找到匹配模板",
+                                title = if (allTemplates.isEmpty()) "铭牌库为空" else "未找到匹配铭牌",
                                 subtitle = if (allTemplates.isEmpty()) {
-                                    "可从云端旗舰库一键拉取，或解析 build.prop、点击右下角按钮新建全息硬件模板。"
+                                    "可从云端旗舰库一键拉取，或解析 build.prop、点击右下角铸造全新硬件拓扑。"
                                 } else {
-                                    "尝试更换关键词或清空搜索条件。"
+                                    "尝试更换芯片家族筛选或清空搜索关键词。"
                                 },
                                 action = {
                                     if (allTemplates.isEmpty()) {
@@ -298,172 +363,41 @@ fun TemplatesScreen(
                                         )
                                     } else {
                                         MirageSecondaryButton(
-                                            text = "清空搜索",
-                                            onClick = { searchQuery = "" }
+                                            text = "重置筛选",
+                                            onClick = {
+                                                searchQuery = ""
+                                                selectedFamily = "ALL"
+                                            }
                                         )
                                     }
                                 }
                             )
                         }
                     } else {
-                        // 借鉴 FinaSU ModuleItemCard / CouiCardFrame：按压缩放 + 顶部胶囊标签 + 点击折叠详情 + COUI 质感动作条
                         itemsIndexed(
                             items = templates,
                             key = { idx, tpl -> "${idx}_${tpl.id.ifBlank { tpl.name }}" }
                         ) { _, tpl ->
                             val boundCount = state.appRoutes.values.count { it.tplId == tpl.id }
-                            val cardKey = tpl.id.ifBlank { tpl.name }
-                            val isExpanded = expandedTplId == cardKey
-                            val cardInteraction = remember { MutableInteractionSource() }
-                            val subtitleLine = listOf(
-                                "${tpl.brand} ${tpl.model}".trim(),
-                                tpl.socModel.ifBlank { tpl.hardware }
-                            ).filter { it.isNotBlank() }.joinToString(" · ")
-
-                            MirageGroupCard(
-                                modifier = Modifier.miragePressScale(cardInteraction, pressedScale = 0.985f)
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .then(if (palette.isCoui) Modifier.couiButtonFeedback(interactionSource = cardInteraction, list = true) else Modifier)
-                                        .clickable(
-                                            interactionSource = cardInteraction,
-                                            indication = if (palette.isCoui) null else androidx.compose.foundation.LocalIndication.current
-                                        ) { expandedTplId = if (isExpanded) null else cardKey }
-                                        .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 12.dp)
-                                ) {
-                                    @OptIn(ExperimentalLayoutApi::class)
-                                    FlowRow(
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        StatusPill(
-                                            label = if (boundCount > 0) "生效 $boundCount" else "待命",
-                                            color = if (boundCount > 0) palette.emerald else palette.textMuted,
-                                            showDot = boundCount > 0
-                                        )
-                                        if (tpl.ramGb > 0) {
-                                            StatusPill(
-                                                label = "${tpl.ramGb}GB ${tpl.ddrType}".trim(),
-                                                color = palette.accent,
-                                                showDot = false
-                                            )
-                                        }
-                                        if (tpl.maxRefreshRate > 0) {
-                                            StatusPill(
-                                                label = "${tpl.maxRefreshRate}Hz",
-                                                color = palette.amber,
-                                                showDot = false
-                                            )
-                                        }
-                                        if (tpl.release.isNotBlank()) {
-                                            StatusPill(
-                                                label = "Android ${tpl.release}",
-                                                color = palette.textSecondary,
-                                                showDot = false
-                                            )
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                            Text(
-                                                text = tpl.name.ifBlank { tpl.id },
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (subtitleLine.isNotBlank()) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = subtitleLine,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = palette.textMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                        Icon(
-                                            imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                            contentDescription = if (isExpanded) "收起" else "展开",
-                                            tint = palette.textMuted,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-
-                                    AnimatedVisibility(visible = isExpanded) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            if (tpl.glRenderer.isNotBlank()) {
-                                                Text(
-                                                    text = "GPU 渲染器: ${tpl.glRenderer}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = palette.textSecondary,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            if (tpl.fingerprint.isNotBlank()) {
-                                                Text(
-                                                    text = "指纹: ${tpl.fingerprint}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.textMuted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                GroupDivider()
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    LiquidPrimaryButton(
-                                        text = "编辑",
-                                        icon = Icons.Rounded.Edit,
-                                        onClick = {
-                                            isEditingExisting = true
-                                            editingTemplate = tpl
-                                        }
-                                    )
-                                    MirageSecondaryButton(
-                                        text = "应用 ($boundCount)",
-                                        onClick = { activeAppsTpl = tpl }
-                                    )
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    IconButton(
-                                        onClick = {
-                                            val code = onEncodeShareCode(tpl)
-                                            context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("template_share", code))
-                                            onShowToast("已复制 mf:// 模板分享码到剪贴板！")
-                                        }
-                                    ) {
-                                        Icon(Icons.Rounded.Share, contentDescription = "复制分享码", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                                    }
-                                    IconButton(onClick = { onDeleteTemplate(tpl.id) }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "删除模板", tint = palette.crimson, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
+                            val dieSpec = templateSpecs[tpl] ?: SiliconDieSpec.fromTemplate(tpl, palette.accent)
+                            SiliconSpecPlateCard(
+                                tpl = tpl,
+                                dieSpec = dieSpec,
+                                boundCount = boundCount,
+                                onPreview = { previewTemplate = tpl },
+                                onEdit = {
+                                    isEditingExisting = true
+                                    editingTemplate = tpl
+                                },
+                                onViewApps = { activeAppsTpl = tpl },
+                                onShare = {
+                                    val code = onEncodeShareCode(tpl)
+                                    context.getSystemService(ClipboardManager::class.java)
+                                        ?.setPrimaryClip(ClipData.newPlainText("template_share", code))
+                                    onShowToast("已复制 mf:// 模板分享码到剪贴板！")
+                                },
+                                onDelete = { onDeleteTemplate(tpl.id) }
+                            )
                         }
                     }
                 }
@@ -478,8 +412,8 @@ fun TemplatesScreen(
                             )
                         },
                         expanded = fabExpanded,
-                        icon = { Icon(Icons.Rounded.Add, contentDescription = "新建模板") },
-                        label = "新建模板",
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = "铸造模板") },
+                        label = "铸造模板",
                         backdrop = listBackdrop,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -487,7 +421,7 @@ fun TemplatesScreen(
                     )
                 } else {
                     LiquidPrimaryButton(
-                        text = if (fabExpanded) "新建模板" else "",
+                        text = if (fabExpanded) "铸造模板" else "",
                         icon = Icons.Rounded.Add,
                         onClick = {
                             isEditingExisting = false
@@ -501,6 +435,174 @@ fun TemplatesScreen(
                             .padding(end = 16.dp, bottom = 104.dp)
                     )
                 }
+            }
+        }
+    }
+
+    // 光学底部规格抽屉（点击硅基铭牌卡弹出）
+    val sheetTpl = previewTemplate
+    if (sheetTpl != null) {
+        val dieSpec = remember(sheetTpl, palette.accent) { SiliconDieSpec.fromTemplate(sheetTpl, palette.accent) }
+        val boundPkgs = remember(state.appRoutes, sheetTpl.id) {
+            state.appRoutes.filterValues { it.tplId == sheetTpl.id }.keys.toList()
+        }
+        val labelMap = remember(state.installedApps) { state.installedApps.associate { it.pkg to it.label } }
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+        ModalBottomSheet(
+            onDismissRequest = { previewTemplate = null },
+            sheetState = sheetState,
+            containerColor = palette.cardElevated,
+            shape = RoundedCornerShape(topStart = PrismTokens.OuterRadius, topEnd = PrismTokens.OuterRadius)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(92.dp)
+                            .clip(PrismTokens.InnerShape)
+                            .background(dieSpec.brandSpec.primaryColor.copy(alpha = if (palette.isDark) 0.14f else 0.08f))
+                            .padding(6.dp)
+                    ) {
+                        SiliconDieCanvas(
+                            spec = dieSpec,
+                            modifier = Modifier.fillMaxSize(),
+                            animated = true,
+                            showPins = true
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = sheetTpl.name.ifBlank { sheetTpl.id },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = listOf(sheetTpl.brand, sheetTpl.model, sheetTpl.socModel)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = dieSpec.brandSpec.primaryColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${dieSpec.topologyLabel} 核心 · ${dieSpec.maxFreqGhz} · ${dieSpec.ramGb}GB ${dieSpec.ddrType}",
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+
+                // 硬件参数矩阵
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PrismTokens.InnerShape)
+                        .background(palette.textPrimary.copy(alpha = if (palette.isDark) 0.06f else 0.04f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SpecSheetRow("系统版本", "Android ${sheetTpl.release.ifBlank { "-" }} (SDK ${sheetTpl.sdkInt.ifBlank { "-" }}) · ${sheetTpl.maxRefreshRate}Hz")
+                    SpecSheetRow("OpenGL / GPU", sheetTpl.glRenderer.ifBlank { "-" })
+                    SpecSheetRow("Vulkan 驱动", sheetTpl.vkDeviceName.ifBlank { "-" })
+                    if (sheetTpl.oclDeviceName.isNotBlank()) {
+                        SpecSheetRow("OpenCL 计算层", "${sheetTpl.oclDeviceName} (${sheetTpl.oclComputeUnits} CU)")
+                    }
+                    SpecSheetRow("系统指纹", sheetTpl.fingerprint.ifBlank { "-" })
+                }
+
+                if (boundPkgs.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "已绑定应用 (${boundPkgs.size})",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            boundPkgs.take(8).forEach { pkg ->
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(palette.textPrimary.copy(alpha = if (palette.isDark) 0.08f else 0.05f))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    InstalledAppIcon(pkg = pkg, size = 18.dp)
+                                    Text(
+                                        text = labelMap[pkg] ?: pkg.substringAfterLast('.'),
+                                        fontSize = 11.sp,
+                                        color = palette.textPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 快捷动作胶囊组
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PrismPillAction(
+                        label = "深度编辑",
+                        icon = Icons.Rounded.Edit,
+                        highlighted = true,
+                        accentOverride = dieSpec.brandSpec.primaryColor,
+                        onClick = {
+                            previewTemplate = null
+                            isEditingExisting = true
+                            editingTemplate = sheetTpl
+                        },
+                        modifier = Modifier.weight(1.1f)
+                    )
+                    PrismPillAction(
+                        label = "分享码",
+                        icon = Icons.Rounded.Share,
+                        onClick = {
+                            val code = onEncodeShareCode(sheetTpl)
+                            context.getSystemService(ClipboardManager::class.java)
+                                ?.setPrimaryClip(ClipData.newPlainText("template_share", code))
+                            onShowToast("已复制 mf:// 模板分享码到剪贴板！")
+                        },
+                        modifier = Modifier.weight(0.95f)
+                    )
+                    PrismPillAction(
+                        label = "删除",
+                        icon = Icons.Rounded.Delete,
+                        accentOverride = palette.crimson,
+                        onClick = {
+                            previewTemplate = null
+                            onDeleteTemplate(sheetTpl.id)
+                        },
+                        modifier = Modifier.weight(0.75f)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
@@ -555,12 +657,18 @@ fun TemplatesScreen(
                 if (boundPkgs.isEmpty()) {
                     Text("当前暂无应用绑定此模板。", style = MaterialTheme.typography.bodySmall)
                 } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         boundPkgs.forEach { pkg ->
-                            Text(
-                                text = "• ${labelMap[pkg] ?: pkg} ($pkg)",
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                InstalledAppIcon(pkg = pkg, size = 24.dp)
+                                Column {
+                                    Text(labelMap[pkg] ?: pkg, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                    Text(pkg, style = MaterialTheme.typography.labelSmall, color = palette.textMuted)
+                                }
+                            }
                         }
                     }
                 }
@@ -572,8 +680,201 @@ fun TemplatesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SiliconSpecPlateCard(
+    tpl: DeviceTemplate,
+    dieSpec: SiliconDieSpec,
+    boundCount: Int,
+    onPreview: () -> Unit,
+    onEdit: () -> Unit,
+    onViewApps: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val palette = LocalMiragePalette.current
+    val brandColor = dieSpec.brandSpec.primaryColor
+    val subtitleLine = listOf(
+        "${tpl.brand} ${tpl.model}".trim(),
+        tpl.socModel.ifBlank { tpl.hardware }
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+
+    PrismSurface(
+        accentOverride = brandColor,
+        onClick = onPreview
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 顶部铭牌主区：左 64dp 活体硅基芯片图谱 / 右 硬件标题 + 微架构参数
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(PrismTokens.InnerShape)
+                        .background(brandColor.copy(alpha = if (palette.isDark) 0.12f else 0.07f))
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    SiliconDieBadge(
+                        spec = dieSpec,
+                        size = 56.dp,
+                        animated = boundCount > 0
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = tpl.name.ifBlank { tpl.id },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        StatusPill(
+                            label = if (boundCount > 0) "生效 $boundCount" else dieSpec.brandSpec.code,
+                            color = if (boundCount > 0) palette.emerald else brandColor,
+                            showDot = boundCount > 0
+                        )
+                    }
+
+                    if (subtitleLine.isNotBlank()) {
+                        Text(
+                            text = subtitleLine,
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Text(
+                        text = listOf(
+                            "${dieSpec.topologyLabel}C",
+                            dieSpec.maxFreqGhz,
+                            dieSpec.gpuShort
+                        ).filter { it.isNotBlank() && it != "--" }.joinToString(" · "),
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = palette.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // 规格胶囊标签带
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                if (tpl.ramGb > 0) {
+                    SpecMiniBadge("${tpl.ramGb}GB ${tpl.ddrType}".trim(), brandColor)
+                }
+                if (tpl.maxRefreshRate > 0) {
+                    SpecMiniBadge("${tpl.maxRefreshRate}Hz", palette.amber)
+                }
+                if (tpl.release.isNotBlank()) {
+                    SpecMiniBadge("Android ${tpl.release}", palette.textSecondary)
+                }
+                if (dieSpec.hasVulkan) {
+                    SpecMiniBadge("Vulkan", palette.emerald)
+                }
+                if (dieSpec.hasOpenCl) {
+                    SpecMiniBadge("OpenCL", palette.accentSecondary)
+                }
+            }
+
+            androidx.compose.material3.HorizontalDivider(thickness = 0.6.dp, color = palette.divider)
+
+            // 底部同心快捷动作胶囊栏
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrismPillAction(
+                    label = "编辑",
+                    icon = Icons.Rounded.Edit,
+                    highlighted = true,
+                    accentOverride = brandColor,
+                    onClick = onEdit,
+                    modifier = Modifier.weight(1f)
+                )
+                PrismPillAction(
+                    label = "应用 ($boundCount)",
+                    icon = Icons.Rounded.Apps,
+                    onClick = onViewApps,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Share, contentDescription = "复制分享码", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "删除模板", tint = palette.crimson, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpecMiniBadge(text: String, tint: Color) {
+    val palette = LocalMiragePalette.current
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(tint.copy(alpha = if (palette.isDark) 0.16f else 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(
+            text = text,
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            color = tint
+        )
+    }
+}
+
+@Composable
+private fun SpecSheetRow(label: String, value: String) {
+    val palette = LocalMiragePalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Text(text = label, fontSize = 10.sp, color = palette.textMuted)
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontFamily = FontFamily.Monospace,
+            color = palette.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /**
- * Full-screen 5-Category Template Editor matching WebUI TemplateCategoryEditor.vue 1:1.
+ * 全屏 5 分类硬件模板编辑器（集成实时活体硅基芯片图谱预览）：
+ * 编辑 CPU 核心、集群频率、SoC 型号或 GPU 预设时，顶部芯片微架构实时同步重绘。
  */
 @Composable
 private fun TemplateCategoryEditorScreen(
@@ -588,6 +889,7 @@ private fun TemplateCategoryEditorScreen(
     val palette = LocalMiragePalette.current
     var draft by remember(initial) { mutableStateOf(initial) }
     var activeCategory by remember { mutableStateOf<TemplateCategory?>(null) }
+    val liveSpec = remember(draft, palette.accent) { SiliconDieSpec.fromTemplate(draft, palette.accent) }
 
     BackHandler {
         if (activeCategory != null) {
@@ -598,36 +900,30 @@ private fun TemplateCategoryEditorScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Editor Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 if (palette.isCoui) {
                     CouiTopBarBackButton(
-                        onClick = {
-                            if (activeCategory != null) activeCategory = null else onBack()
-                        }
+                        onClick = { if (activeCategory != null) activeCategory = null else onBack() }
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 } else {
-                    IconButton(
-                        onClick = {
-                            if (activeCategory != null) activeCategory = null else onBack()
-                        }
-                    ) {
+                    IconButton(onClick = { if (activeCategory != null) activeCategory = null else onBack() }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = palette.textPrimary)
                     }
                 }
                 Column {
                     Text(
-                        text = activeCategory?.title ?: if (isExisting) "编辑全息硬件模板" else "铸造全息硬件模板",
+                        text = activeCategory?.title ?: if (isExisting) "编辑硅基铭牌" else "铸造硅基铭牌",
                         style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -635,6 +931,7 @@ private fun TemplateCategoryEditorScreen(
                     Text(
                         text = draft.name.ifBlank { draft.id },
                         style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
                         color = palette.textMuted
                     )
                 }
@@ -664,30 +961,78 @@ private fun TemplateCategoryEditorScreen(
             modifier = Modifier.weight(1f)
         ) { cat ->
             if (cat == null) {
-                // 5-Category Hub View
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(PrismTokens.BentoGap)
                 ) {
-                    item {
-                        TacticalCard {
-                            TplField("模板 ID", draft.id, enabled = !isExisting) { draft = draft.copy(id = it) }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            TplField("模板显示名称", draft.name) { draft = draft.copy(name = it) }
-                            if (isExisting) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                    // 实时活体硅基芯片预览与基础命名卡
+                    item(key = "editor_identity_card") {
+                        PrismSurface(accentOverride = liveSpec.brandSpec.primaryColor) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TextButton(onClick = onShowActiveApps) {
-                                        Text("查看生效应用 ($boundAppCount)")
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(PrismTokens.InnerShape)
+                                            .background(liveSpec.brandSpec.primaryColor.copy(alpha = if (palette.isDark) 0.14f else 0.08f))
+                                            .padding(5.dp)
+                                    ) {
+                                        SiliconDieCanvas(
+                                            spec = liveSpec,
+                                            modifier = Modifier.fillMaxSize(),
+                                            animated = true
+                                        )
                                     }
-                                    TextButton(onClick = onDelete) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.crimson, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("删除模板", color = palette.crimson)
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            text = "${liveSpec.brandSpec.familyName} 实时拓扑",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "${liveSpec.topologyLabel} 核心 · ${liveSpec.maxFreqGhz} · ${liveSpec.ramGb}GB ${liveSpec.ddrType}",
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = liveSpec.brandSpec.primaryColor
+                                        )
+                                        Text(
+                                            text = liveSpec.gpuShort,
+                                            fontSize = 11.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = palette.textMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+
+                                TplField("模板 ID", draft.id, enabled = !isExisting) { draft = draft.copy(id = it) }
+                                TplField("模板显示名称", draft.name) { draft = draft.copy(name = it) }
+
+                                if (isExisting) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        TextButton(onClick = onShowActiveApps) {
+                                            Text("查看生效应用 ($boundAppCount)")
+                                        }
+                                        TextButton(onClick = onDelete) {
+                                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = palette.crimson, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("删除模板", color = palette.crimson)
+                                        }
                                     }
                                 }
                             }
@@ -701,7 +1046,7 @@ private fun TemplateCategoryEditorScreen(
 
                     val summaries = mapOf(
                         TemplateCategory.SYSTEM to "${draft.brand.ifBlank { "-" }} · ${draft.model.ifBlank { "-" }} · Android ${draft.release.ifBlank { "-" }} (SDK ${draft.sdkInt.ifBlank { "-" }})",
-                        TemplateCategory.CPU to "${draft.socModel.ifBlank { draft.board.ifBlank { "-" } }} · ${draft.cpuCores} 核 · 最高 ${"%.2f".format(draft.cpuMaxFreq / 1_000_000.0)} GHz",
+                        TemplateCategory.CPU to "${draft.socModel.ifBlank { draft.board.ifBlank { "-" } }} · ${liveSpec.topologyLabel} 核 · ${String.format(Locale.US, "%.2f", draft.cpuMaxFreq / 1_000_000.0)} GHz",
                         TemplateCategory.GPU to "${draft.vkDeviceName.ifBlank { draft.glRenderer.ifBlank { "-" } }} · ${draft.maxRefreshRate}Hz",
                         TemplateCategory.MEMORY to "${draft.ramGb}GB ${draft.ddrType} (${draft.ddrVendor}) · ${draft.kernelRelease.substringBefore("-").ifBlank { "Linux" }}",
                         TemplateCategory.CUSTOM to if (customLines > 0) "已配置 $customLines 条附加 OEM / 受限属性" else "点击追加跨品牌属性 (KEY=VALUE)"
@@ -715,31 +1060,39 @@ private fun TemplateCategoryEditorScreen(
                         TemplateCategory.CUSTOM to palette.crimson
                     )
 
-                    items(TemplateCategory.entries) { category ->
+                    items(TemplateCategory.entries, key = { it.name }) { category ->
                         val catAccent = accents[category] ?: palette.accent
-                        TacticalCard(
-                            modifier = Modifier.clickable { activeCategory = category },
-                            borderColor = catAccent.copy(alpha = 0.35f)
+                        PrismSurface(
+                            accentOverride = catAccent,
+                            onClick = { activeCategory = category }
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(catAccent.copy(alpha = 0.16f)),
+                                        .clip(PrismTokens.ChipShape)
+                                        .background(catAccent.copy(alpha = if (palette.isDark) 0.22f else 0.14f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(category.icon, contentDescription = null, tint = catAccent, modifier = Modifier.size(22.dp))
+                                    Icon(category.icon, contentDescription = null, tint = catAccent, modifier = Modifier.size(21.dp))
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(category.title, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                                    Text(
+                                        text = category.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textPrimary
+                                    )
                                     Text(
                                         text = summaries[category].orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
+                                        fontFamily = FontFamily.Monospace,
                                         color = palette.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -751,233 +1104,238 @@ private fun TemplateCategoryEditorScreen(
                     }
                 }
             } else {
-                // Dedicated Category Form
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 108.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp),
+                    verticalArrangement = Arrangement.spacedBy(PrismTokens.BentoGap)
                 ) {
-                    item {
-                        TacticalCard {
-                            when (cat) {
-                                TemplateCategory.SYSTEM -> {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("BRAND", draft.brand, Modifier.weight(1f)) { draft = draft.copy(brand = it) }
-                                        TplField("MODEL", draft.model, Modifier.weight(1f)) { draft = draft.copy(model = it) }
+                    item(key = "editor_form_${cat.name}") {
+                        PrismSurface {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                            ) {
+                                when (cat) {
+                                    TemplateCategory.SYSTEM -> {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("BRAND", draft.brand, Modifier.weight(1f)) { draft = draft.copy(brand = it) }
+                                            TplField("MODEL", draft.model, Modifier.weight(1f)) { draft = draft.copy(model = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("MANUFACTURER", draft.manufacturer, Modifier.weight(1f)) { draft = draft.copy(manufacturer = it) }
+                                            TplField("DEVICE", draft.device, Modifier.weight(1f)) { draft = draft.copy(device = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("PRODUCT", draft.product, Modifier.weight(1f)) { draft = draft.copy(product = it) }
+                                            TplField("BOARD", draft.board, Modifier.weight(1f)) { draft = draft.copy(board = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("RELEASE", draft.release, Modifier.weight(1f)) { draft = draft.copy(release = it) }
+                                            TplField("SDK_INT", draft.sdkInt, Modifier.weight(1f)) { draft = draft.copy(sdkInt = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("BUILD_ID", draft.buildId, Modifier.weight(1f)) { draft = draft.copy(buildId = it) }
+                                            TplField("SECURITY_PATCH", draft.securityPatch, Modifier.weight(1f)) { draft = draft.copy(securityPatch = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("DISPLAY_ID", draft.displayId) { draft = draft.copy(displayId = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("INCREMENTAL", draft.incremental) { draft = draft.copy(incremental = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("FINGERPRINT", draft.fingerprint) { draft = draft.copy(fingerprint = it) }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("MANUFACTURER", draft.manufacturer, Modifier.weight(1f)) { draft = draft.copy(manufacturer = it) }
-                                        TplField("DEVICE", draft.device, Modifier.weight(1f)) { draft = draft.copy(device = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("PRODUCT", draft.product, Modifier.weight(1f)) { draft = draft.copy(product = it) }
-                                        TplField("BOARD", draft.board, Modifier.weight(1f)) { draft = draft.copy(board = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("RELEASE", draft.release, Modifier.weight(1f)) { draft = draft.copy(release = it) }
-                                        TplField("SDK_INT", draft.sdkInt, Modifier.weight(1f)) { draft = draft.copy(sdkInt = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("BUILD_ID", draft.buildId, Modifier.weight(1f)) { draft = draft.copy(buildId = it) }
-                                        TplField("SECURITY_PATCH", draft.securityPatch, Modifier.weight(1f)) { draft = draft.copy(securityPatch = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("DISPLAY_ID", draft.displayId) { draft = draft.copy(displayId = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("INCREMENTAL", draft.incremental) { draft = draft.copy(incremental = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("FINGERPRINT", draft.fingerprint) { draft = draft.copy(fingerprint = it) }
-                                }
 
-                                TemplateCategory.CPU -> {
-                                    Text("一键填充异构每核心频率分簇拓扑", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    socManufacturer = "Qualcomm", socModel = "SM8750", hardware = "qcom",
-                                                    cpuCores = 8, cpuMaxFreq = 4320000,
-                                                    cpuClusters = "0-5:384000:3532800,6-7:384000:4320000"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("8 Elite", style = MaterialTheme.typography.labelSmall) }
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    socManufacturer = "Qualcomm", socModel = "SM8650", hardware = "qcom",
-                                                    cpuCores = 8, cpuMaxFreq = 3302400,
-                                                    cpuClusters = "0-1:384000:2265600,2-6:499200:3148800,7-7:595200:3302400"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("8 Gen 3", style = MaterialTheme.typography.labelSmall) }
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    socManufacturer = "Mediatek", socModel = "MT6991", hardware = "mt6991",
-                                                    cpuCores = 8, cpuMaxFreq = 3626000,
-                                                    cpuClusters = "0-3:500000:2400000,4-6:600000:3300000,7-7:700000:3626000"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("天玑 9400", style = MaterialTheme.typography.labelSmall) }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("SOC_MANUFACTURER", draft.socManufacturer, Modifier.weight(1f)) { draft = draft.copy(socManufacturer = it) }
-                                        TplField("SOC_MODEL", draft.socModel, Modifier.weight(1f)) { draft = draft.copy(socModel = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("CPU_CORES", draft.cpuCores.toString(), Modifier.weight(1f)) {
-                                            draft = draft.copy(cpuCores = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 8)
+                                    TemplateCategory.CPU -> {
+                                        Text("一键填充异构每核心频率分簇拓扑", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        socManufacturer = "Qualcomm", socModel = "SM8750", hardware = "qcom",
+                                                        cpuCores = 8, cpuMaxFreq = 4320000,
+                                                        cpuClusters = "0-5:384000:3532800,6-7:384000:4320000"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("8 Elite", style = MaterialTheme.typography.labelSmall) }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        socManufacturer = "Qualcomm", socModel = "SM8650", hardware = "qcom",
+                                                        cpuCores = 8, cpuMaxFreq = 3302400,
+                                                        cpuClusters = "0-1:384000:2265600,2-6:499200:3148800,7-7:595200:3302400"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("8 Gen 3", style = MaterialTheme.typography.labelSmall) }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        socManufacturer = "Mediatek", socModel = "MT6991", hardware = "mt6991",
+                                                        cpuCores = 8, cpuMaxFreq = 3626000,
+                                                        cpuClusters = "0-3:500000:2400000,4-6:600000:3300000,7-7:700000:3626000"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("天玑 9400", style = MaterialTheme.typography.labelSmall) }
                                         }
-                                        TplField("CPU_MAX_FREQ (kHz)", draft.cpuMaxFreq.toString(), Modifier.weight(1.3f)) {
-                                            draft = draft.copy(cpuMaxFreq = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 3200000)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("SOC_MANUFACTURER", draft.socManufacturer, Modifier.weight(1f)) { draft = draft.copy(socManufacturer = it) }
+                                            TplField("SOC_MODEL", draft.socModel, Modifier.weight(1f)) { draft = draft.copy(socModel = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("CPU_CORES", draft.cpuCores.toString(), Modifier.weight(1f)) {
+                                                draft = draft.copy(cpuCores = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 8)
+                                            }
+                                            TplField("CPU_MAX_FREQ (kHz)", draft.cpuMaxFreq.toString(), Modifier.weight(1.3f)) {
+                                                draft = draft.copy(cpuMaxFreq = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 3200000)
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("CPU_HARDWARE", draft.cpuHardware) { draft = draft.copy(cpuHardware = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("CPU_CLUSTERS", draft.cpuClusters) { draft = draft.copy(cpuClusters = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("SOC_ID", draft.socId, Modifier.weight(1f)) { draft = draft.copy(socId = it) }
+                                            TplField("SOC_MACHINE", draft.socMachine, Modifier.weight(1f)) { draft = draft.copy(socMachine = it) }
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("CPU_HARDWARE", draft.cpuHardware) { draft = draft.copy(cpuHardware = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("CPU_CLUSTERS", draft.cpuClusters) { draft = draft.copy(cpuClusters = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("SOC_ID", draft.socId, Modifier.weight(1f)) { draft = draft.copy(socId = it) }
-                                        TplField("SOC_MACHINE", draft.socMachine, Modifier.weight(1f)) { draft = draft.copy(socMachine = it) }
-                                    }
-                                }
 
-                                TemplateCategory.GPU -> {
-                                    Text("一键填充旗舰 GPU + Vulkan 驱动配置", style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    glVendor = "Qualcomm", glRenderer = "Adreno (TM) 830",
-                                                    glVersion = "OpenGL ES 3.2 V@0800.0",
-                                                    vkDeviceName = "Adreno (TM) 830", vkVendorId = "0x5143",
-                                                    vkDeviceId = "0x43050a01", vkApiVersion = "1.3.283",
-                                                    vkDriverName = "Qualcomm Technologies Inc. Adreno Vulkan Driver"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Adreno 830", style = MaterialTheme.typography.labelSmall) }
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    glVendor = "Qualcomm", glRenderer = "Adreno (TM) 750",
-                                                    glVersion = "OpenGL ES 3.2 V@0762.0",
-                                                    vkDeviceName = "Adreno (TM) 750", vkVendorId = "0x5143",
-                                                    vkDeviceId = "0x43050001", vkApiVersion = "1.3.279",
-                                                    vkDriverName = "Qualcomm Technologies Inc. Adreno Vulkan Driver"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("Adreno 750", style = MaterialTheme.typography.labelSmall) }
-                                        OutlinedButton(
-                                            onClick = {
-                                                draft = draft.copy(
-                                                    glVendor = "ARM", glRenderer = "Immortalis-G925",
-                                                    glVersion = "OpenGL ES 3.2 v1.r51p0",
-                                                    vkDeviceName = "Immortalis-G925", vkVendorId = "0x13B5",
-                                                    vkDeviceId = "0x13801000", vkApiVersion = "1.3.283",
-                                                    vkDriverName = "ARM proprietary driver"
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) { Text("G925", style = MaterialTheme.typography.labelSmall) }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    TplField("GL_VENDOR", draft.glVendor) { draft = draft.copy(glVendor = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("GL_RENDERER", draft.glRenderer) { draft = draft.copy(glRenderer = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("GL_VERSION", draft.glVersion) { draft = draft.copy(glVersion = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("MAX_REFRESH_RATE (Hz)", draft.maxRefreshRate.toString()) {
-                                        draft = draft.copy(maxRefreshRate = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 120)
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("VK_DEVICE_NAME", draft.vkDeviceName) { draft = draft.copy(vkDeviceName = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("VK_VENDOR_ID", draft.vkVendorId, Modifier.weight(1f)) { draft = draft.copy(vkVendorId = it) }
-                                        TplField("VK_DEVICE_ID", draft.vkDeviceId, Modifier.weight(1f)) { draft = draft.copy(vkDeviceId = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("VK_API_VERSION", draft.vkApiVersion, Modifier.weight(1f)) { draft = draft.copy(vkApiVersion = it) }
-                                        TplField("VK_DRIVER_VERSION", draft.vkDriverVersion, Modifier.weight(1f)) { draft = draft.copy(vkDriverVersion = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("VK_DRIVER_NAME", draft.vkDriverName) { draft = draft.copy(vkDriverName = it) }
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = "OpenCL 独立计算层（全空 / 0 即透传原生且不挂钩，绝不借用 GL/VK）",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.accent
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("OCL_DEVICE_NAME", draft.oclDeviceName) { draft = draft.copy(oclDeviceName = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("OCL_VENDOR", draft.oclVendor, Modifier.weight(1f)) { draft = draft.copy(oclVendor = it) }
-                                        TplField("OCL_VENDOR_ID", draft.oclVendorId, Modifier.weight(1f)) { draft = draft.copy(oclVendorId = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("OCL_PLATFORM_NAME", draft.oclPlatformName) { draft = draft.copy(oclPlatformName = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("OCL_VERSION", draft.oclVersion, Modifier.weight(1f)) { draft = draft.copy(oclVersion = it) }
-                                        TplField("OCL_DRIVER_VERSION", draft.oclDriverVersion, Modifier.weight(1f)) { draft = draft.copy(oclDriverVersion = it) }
-                                    }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("OCL_COMPUTE_UNITS", draft.oclComputeUnits.toString(), Modifier.weight(1f)) {
-                                            draft = draft.copy(oclComputeUnits = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                    TemplateCategory.GPU -> {
+                                        Text("一键填充旗舰 GPU + Vulkan 驱动配置", style = MaterialTheme.typography.labelMedium, color = palette.accent)
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        glVendor = "Qualcomm", glRenderer = "Adreno (TM) 830",
+                                                        glVersion = "OpenGL ES 3.2 V@0800.0",
+                                                        vkDeviceName = "Adreno (TM) 830", vkVendorId = "0x5143",
+                                                        vkDeviceId = "0x43050a01", vkApiVersion = "1.3.283",
+                                                        vkDriverName = "Qualcomm Technologies Inc. Adreno Vulkan Driver"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Adreno 830", style = MaterialTheme.typography.labelSmall) }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        glVendor = "Qualcomm", glRenderer = "Adreno (TM) 750",
+                                                        glVersion = "OpenGL ES 3.2 V@0762.0",
+                                                        vkDeviceName = "Adreno (TM) 750", vkVendorId = "0x5143",
+                                                        vkDeviceId = "0x43050001", vkApiVersion = "1.3.279",
+                                                        vkDriverName = "Qualcomm Technologies Inc. Adreno Vulkan Driver"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("Adreno 750", style = MaterialTheme.typography.labelSmall) }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    draft = draft.copy(
+                                                        glVendor = "ARM", glRenderer = "Immortalis-G925",
+                                                        glVersion = "OpenGL ES 3.2 v1.r51p0",
+                                                        vkDeviceName = "Immortalis-G925", vkVendorId = "0x13B5",
+                                                        vkDeviceId = "0x13801000", vkApiVersion = "1.3.283",
+                                                        vkDriverName = "ARM proprietary driver"
+                                                    )
+                                                },
+                                                modifier = Modifier.weight(1f)
+                                            ) { Text("G925", style = MaterialTheme.typography.labelSmall) }
                                         }
-                                        TplField("OCL_MAX_CLOCK_MHZ", draft.oclMaxClockMhz.toString(), Modifier.weight(1f)) {
-                                            draft = draft.copy(oclMaxClockMhz = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        TplField("GL_VENDOR", draft.glVendor) { draft = draft.copy(glVendor = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("GL_RENDERER", draft.glRenderer) { draft = draft.copy(glRenderer = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("GL_VERSION", draft.glVersion) { draft = draft.copy(glVersion = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("MAX_REFRESH_RATE (Hz)", draft.maxRefreshRate.toString()) {
+                                            draft = draft.copy(maxRefreshRate = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 120)
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("VK_DEVICE_NAME", draft.vkDeviceName) { draft = draft.copy(vkDeviceName = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("VK_VENDOR_ID", draft.vkVendorId, Modifier.weight(1f)) { draft = draft.copy(vkVendorId = it) }
+                                            TplField("VK_DEVICE_ID", draft.vkDeviceId, Modifier.weight(1f)) { draft = draft.copy(vkDeviceId = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("VK_API_VERSION", draft.vkApiVersion, Modifier.weight(1f)) { draft = draft.copy(vkApiVersion = it) }
+                                            TplField("VK_DRIVER_VERSION", draft.vkDriverVersion, Modifier.weight(1f)) { draft = draft.copy(vkDriverVersion = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("VK_DRIVER_NAME", draft.vkDriverName) { draft = draft.copy(vkDriverName = it) }
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        Text(
+                                            text = "OpenCL 独立计算层（全空 / 0 即透传原生且不挂钩，绝不借用 GL/VK）",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.accent
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("OCL_DEVICE_NAME", draft.oclDeviceName) { draft = draft.copy(oclDeviceName = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("OCL_VENDOR", draft.oclVendor, Modifier.weight(1f)) { draft = draft.copy(oclVendor = it) }
+                                            TplField("OCL_VENDOR_ID", draft.oclVendorId, Modifier.weight(1f)) { draft = draft.copy(oclVendorId = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("OCL_PLATFORM_NAME", draft.oclPlatformName) { draft = draft.copy(oclPlatformName = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("OCL_VERSION", draft.oclVersion, Modifier.weight(1f)) { draft = draft.copy(oclVersion = it) }
+                                            TplField("OCL_DRIVER_VERSION", draft.oclDriverVersion, Modifier.weight(1f)) { draft = draft.copy(oclDriverVersion = it) }
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("OCL_COMPUTE_UNITS", draft.oclComputeUnits.toString(), Modifier.weight(1f)) {
+                                                draft = draft.copy(oclComputeUnits = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                            }
+                                            TplField("OCL_MAX_CLOCK_MHZ", draft.oclMaxClockMhz.toString(), Modifier.weight(1f)) {
+                                                draft = draft.copy(oclMaxClockMhz = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 0)
+                                            }
                                         }
                                     }
-                                }
 
-                                TemplateCategory.MEMORY -> {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TplField("RAM_GB", draft.ramGb.toString(), Modifier.weight(1f)) {
-                                            draft = draft.copy(ramGb = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 16)
+                                    TemplateCategory.MEMORY -> {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            TplField("RAM_GB", draft.ramGb.toString(), Modifier.weight(1f)) {
+                                                draft = draft.copy(ramGb = it.filter { c -> c.isDigit() }.toIntOrNull() ?: 16)
+                                            }
+                                            TplField("DDR_TYPE", draft.ddrType, Modifier.weight(1f)) { draft = draft.copy(ddrType = it) }
+                                            TplField("DDR_VENDOR", draft.ddrVendor, Modifier.weight(1f)) { draft = draft.copy(ddrVendor = it) }
                                         }
-                                        TplField("DDR_TYPE", draft.ddrType, Modifier.weight(1f)) { draft = draft.copy(ddrType = it) }
-                                        TplField("DDR_VENDOR", draft.ddrVendor, Modifier.weight(1f)) { draft = draft.copy(ddrVendor = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("KERNEL_RELEASE", draft.kernelRelease) { draft = draft.copy(kernelRelease = it) }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        TplField("KERNEL_VERSION", draft.kernelVersion) { draft = draft.copy(kernelVersion = it) }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("KERNEL_RELEASE", draft.kernelRelease) { draft = draft.copy(kernelRelease = it) }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    TplField("KERNEL_VERSION", draft.kernelVersion) { draft = draft.copy(kernelVersion = it) }
-                                }
 
-                                TemplateCategory.CUSTOM -> {
-                                    Text(
-                                        text = "每行一条 KEY=VALUE，支持覆盖任意厂商或受限系统属性（支持 # 注释）",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    OutlinedTextField(
-                                        value = draft.customProps,
-                                        onValueChange = { draft = draft.copy(customProps = it) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(240.dp),
-                                        placeholder = { Text("ro.product.vendor.marketname=...\nro.mi.os.version.name=...") }
-                                    )
+                                    TemplateCategory.CUSTOM -> {
+                                        Text(
+                                            text = "每行一条 KEY=VALUE，支持覆盖任意厂商或受限系统属性（支持 # 注释）",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        OutlinedTextField(
+                                            value = draft.customProps,
+                                            onValueChange = { draft = draft.copy(customProps = it) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(240.dp),
+                                            placeholder = { Text("ro.product.vendor.marketname=...\nro.mi.os.version.name=...") }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1043,33 +1401,38 @@ private fun OnlineTemplatesHubDialog(
                     modifier = Modifier.height(280.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(state.hubTemplates) { tpl ->
+                    itemsIndexed(
+                        items = state.hubTemplates,
+                        key = { idx, tpl -> "hub_${idx}_${tpl.id.ifBlank { tpl.name }}" }
+                    ) { _, tpl ->
+                        val dieSpec = remember(tpl, palette.accent) { SiliconDieSpec.fromTemplate(tpl, palette.accent) }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(PrismTokens.InnerShape)
                                 .background(palette.cardElevated)
                                 .padding(10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            SiliconDieBadge(spec = dieSpec, size = 38.dp, animated = false)
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(tpl.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary)
+                                Text(tpl.name, style = MaterialTheme.typography.titleSmall, color = palette.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    text = "${tpl.socModel} · ${tpl.glRenderer} · ${tpl.ramGb}GB",
+                                    text = "${tpl.socModel} · ${dieSpec.gpuShort} · ${tpl.ramGb}GB",
                                     style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
                                     color = palette.textMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
                             Button(
                                 onClick = { onImport(tpl) },
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = Color.White),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text("一键入库", style = MaterialTheme.typography.labelSmall)
+                                Text("入库", style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -1089,7 +1452,7 @@ private fun TemplateTransferDialog(
     onParseProp: (String) -> Unit,
     onCloneHost: () -> Unit
 ) {
-    var mode by remember { mutableStateOf("share") } // "share" | "alchemy" | "clone"
+    var mode by remember { mutableStateOf("share") }
     var textInput by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -1238,7 +1601,7 @@ private fun TplField(
                 )
             },
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = PrismTokens.ChipShape,
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = palette.textPrimary,
                 unfocusedTextColor = palette.textPrimary,

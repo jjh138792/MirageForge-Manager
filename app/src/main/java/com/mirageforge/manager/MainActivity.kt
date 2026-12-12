@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,8 +28,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
@@ -51,11 +50,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +78,7 @@ import com.mirageforge.manager.ui.component.coui.LocalMirageCouiBackdrop
 import com.mirageforge.manager.ui.components.BottomTabItem
 import com.mirageforge.manager.ui.components.DualStyleBottomBar
 import com.mirageforge.manager.ui.components.MirageCanvasBackdrop
+import com.mirageforge.manager.ui.prism.PrismTokens
 import com.mirageforge.manager.ui.screens.AboutScreen
 import com.mirageforge.manager.ui.screens.AppsScreen
 import com.mirageforge.manager.ui.screens.FlightRadarScreen
@@ -82,6 +88,7 @@ import com.mirageforge.manager.ui.screens.SettingsScreen
 import com.mirageforge.manager.ui.screens.TemplatesScreen
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 import com.mirageforge.manager.ui.theme.MirageTheme
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -117,15 +124,51 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
     var currentTab by rememberSaveable { mutableIntStateOf(0) }
     var overlayRoute by rememberSaveable { mutableStateOf("") }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    var dockReceded by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState.currentPage) {
         if (currentTab != pagerState.currentPage) {
             currentTab = pagerState.currentPage
         }
+        dockReceded = false
     }
+    LaunchedEffect(overlayRoute) {
+        dockReceded = false
+    }
+
+    val dockScrollConnection = remember(state.prefs.floatingDock) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (state.prefs.floatingDock) {
+                    if (available.y < -18f && !dockReceded) {
+                        dockReceded = true
+                    } else if (available.y > 14f && dockReceded) {
+                        dockReceded = false
+                    }
+                } else if (dockReceded) {
+                    dockReceded = false
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    val dockRecedeFraction by animateFloatAsState(
+        targetValue = if (dockReceded && state.prefs.floatingDock && overlayRoute.isEmpty()) 1f else 0f,
+        animationSpec = PrismTokens.DockSpring,
+        label = "prism_dock_recede"
+    )
+    val dockMotionMod = Modifier.graphicsLayer {
+        translationY = dockRecedeFraction * 108.dp.toPx()
+        alpha = (1f - dockRecedeFraction * 0.85f).coerceIn(0f, 1f)
+        scaleX = 1f - dockRecedeFraction * 0.06f
+        scaleY = 1f - dockRecedeFraction * 0.06f
+    }
+
     val selectTab: (Int) -> Unit = { idx ->
         val safeIdx = idx.coerceIn(0, 3)
         currentTab = safeIdx
+        dockReceded = false
         if (pagerState.currentPage != safeIdx) {
             pagerScope.launch { pagerState.animateScrollToPage(safeIdx) }
         }
@@ -169,8 +212,18 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
         state.prefs.floatingDock
 
     val mainContent: @Composable (Modifier) -> Unit = { contentMod ->
-        Box(modifier = contentMod.fillMaxSize()) {
-            MirageCanvasBackdrop()
+        Box(
+            modifier = contentMod
+                .fillMaxSize()
+                .nestedScroll(dockScrollConnection)
+        ) {
+            val activePageKey = when (pagerState.currentPage) {
+                0 -> "home"
+                1 -> "apps"
+                2 -> "templates"
+                else -> "settings"
+            }
+            MirageCanvasBackdrop(pageKey = activePageKey)
 
             val dur = palette.motionDurationMs
 
@@ -191,7 +244,10 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         onOpenTemplates = { selectTab(2) },
                         onOpenLogs = { overlayRoute = "probe" },
                         onOpenOta = { overlayRoute = "ota" },
-                        onOpenAbout = { overlayRoute = "about" }
+                        onOpenAbout = { overlayRoute = "about" },
+                        onToggleSensitive = {
+                            viewModel.updatePrefs { it.copy(hideOverviewSensitive = !it.hideOverviewSensitive) }
+                        }
                     )
 
                     1 -> AppsScreen(
@@ -297,7 +353,9 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                         onSelect = { selectTab(it) },
                         backdrop = couiBackdrop,
                         floating = state.prefs.floatingDock,
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .then(dockMotionMod)
                     )
                 }
             }
@@ -309,6 +367,7 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                 tabs = tabs,
                 currentTab = currentTab,
                 showBottomBar = overlayRoute.isEmpty(),
+                dockMotionMod = dockMotionMod,
                 snackbarHostState = snackbarHostState,
                 onSelectTab = { selectTab(it) },
                 content = mainContent
@@ -333,7 +392,9 @@ private fun MirageManagerAppRoot(viewModel: MirageViewModel) {
                             selectedIndex = currentTab,
                             floatingPill = true,
                             onSelect = { selectTab(it) },
-                            modifier = Modifier.align(Alignment.BottomCenter)
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .then(dockMotionMod)
                         )
                     } else {
                         NavigationBar(
@@ -372,6 +433,7 @@ private fun Api33LiquidScaffold(
     tabs: List<BottomTabItem>,
     currentTab: Int,
     showBottomBar: Boolean,
+    dockMotionMod: Modifier,
     snackbarHostState: SnackbarHostState,
     onSelectTab: (Int) -> Unit,
     content: @Composable (Modifier) -> Unit
@@ -399,6 +461,7 @@ private fun Api33LiquidScaffold(
             FloatingBottomBar(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .then(dockMotionMod)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .padding(start = 24.dp, end = 24.dp, bottom = navBottom),
                 selectedIndex = currentTab,

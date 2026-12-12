@@ -1,6 +1,10 @@
 package com.mirageforge.manager.ui.screens
 
+import android.graphics.BitmapFactory
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -26,15 +30,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.FontDownload
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.TextFormat
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,6 +57,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,42 +68,36 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import com.mirageforge.manager.ui.components.MirageSliderRow
-import android.graphics.BitmapFactory
-import androidx.compose.material.icons.rounded.Colorize
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.core.graphics.ColorUtils
-import com.mirageforge.manager.ui.components.PreferenceRow
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.ColorUtils
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.mirageforge.manager.data.UiPreferences
+import com.mirageforge.manager.ui.component.coui.rememberMirageOverscrollEffect
 import com.mirageforge.manager.ui.components.GroupCategoryLabel
 import com.mirageforge.manager.ui.components.GroupDivider
 import com.mirageforge.manager.ui.components.LargePageHeader
 import com.mirageforge.manager.ui.components.MirageGroupCard
+import com.mirageforge.manager.ui.components.MirageSliderRow
+import com.mirageforge.manager.ui.components.PreferenceRow
 import com.mirageforge.manager.ui.components.PreferenceSwitchRow
 import com.mirageforge.manager.ui.components.SegmentedOptionRow
+import com.mirageforge.manager.ui.theme.FptThemeCodec
 import com.mirageforge.manager.ui.theme.LocalMiragePalette
 import com.mirageforge.manager.ui.theme.MirageAccents
 import com.mirageforge.manager.ui.theme.hslToColor
 import com.mirageforge.manager.ui.theme.rememberMirageColorScheme
+import com.mirageforge.manager.ui.theme.resolveContrastLevel
 import com.mirageforge.manager.ui.theme.resolvePaletteStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.roundToInt
 
 private val PaletteStyleOptions = listOf(
@@ -102,10 +112,6 @@ private val PaletteStyleOptions = listOf(
     "fruitsalad" to "FruitSalad"
 )
 
-/**
- * Full modern Theme & Color Palette screen modeled after KernelSU Manager's dual-flow
- * ColorPaletteScreenMiuix / ColorPaletteScreenMaterial architecture.
- */
 @Composable
 fun ThemeSettingsScreen(
     prefs: UiPreferences,
@@ -115,16 +121,20 @@ fun ThemeSettingsScreen(
     val palette = LocalMiragePalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var pendingWallpaperSlot by remember { mutableStateOf("main") }
+
     val pickWallpaperLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
+            val slot = pendingWallpaperSlot
             scope.launch {
                 val savedPath = withContext(Dispatchers.IO) {
                     runCatching {
-                        val dest = File(context.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+                        val prefix = "custom_wallpaper_${slot}_"
+                        val dest = File(context.filesDir, "${prefix}${System.currentTimeMillis()}.jpg")
                         context.filesDir.listFiles()?.filter {
-                            it.name.startsWith("custom_wallpaper_") && it.name != dest.name
+                            it.name.startsWith(prefix) && it.name != dest.name
                         }?.forEach { it.delete() }
                         context.contentResolver.openInputStream(uri)?.use { input ->
                             dest.outputStream().use { output -> input.copyTo(output) }
@@ -133,11 +143,94 @@ fun ThemeSettingsScreen(
                     }.getOrNull()
                 }
                 if (!savedPath.isNullOrBlank()) {
-                    onUpdatePrefs { it.copy(wallpaperEnabled = true, wallpaperPath = savedPath) }
+                    val autoHsl = if (slot == "main" && prefs.wallpaperAutoColor) {
+                        withContext(Dispatchers.IO) { extractDominantHsl(savedPath) }
+                    } else null
+                    onUpdatePrefs { cur ->
+                        val withWp = when (slot) {
+                            "home" -> cur.copy(wallpaperEnabled = true, multiWallpaperEnabled = true, wallpaperHomePath = savedPath)
+                            "apps" -> cur.copy(wallpaperEnabled = true, multiWallpaperEnabled = true, wallpaperAppsPath = savedPath)
+                            "templates" -> cur.copy(wallpaperEnabled = true, multiWallpaperEnabled = true, wallpaperTemplatesPath = savedPath)
+                            "settings" -> cur.copy(wallpaperEnabled = true, multiWallpaperEnabled = true, wallpaperSettingsPath = savedPath)
+                            else -> cur.copy(wallpaperEnabled = true, wallpaperPath = savedPath)
+                        }
+                        if (autoHsl != null) {
+                            withWp.copy(
+                                dynamicColor = true,
+                                accentColor = "custom",
+                                customHue = autoHsl[0],
+                                customSaturation = autoHsl[1].coerceIn(0.35f, 0.95f),
+                                customLightness = autoHsl[2].coerceIn(0.42f, 0.65f)
+                            )
+                        } else {
+                            withWp
+                        }
+                    }
                 }
             }
         }
     }
+
+    val pickFontLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedFont = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dest = File(context.filesDir, "custom_font_${System.currentTimeMillis()}.ttf")
+                        context.filesDir.listFiles()?.filter {
+                            it.name.startsWith("custom_font_") && it.name != dest.name
+                        }?.forEach { it.delete() }
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            dest.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        // Validate typeface before applying
+                        android.graphics.Typeface.createFromFile(dest)
+                        dest.absolutePath
+                    }.getOrNull()
+                }
+                if (!savedFont.isNullOrBlank()) {
+                    onUpdatePrefs { it.copy(customFontPath = savedFont) }
+                    Toast.makeText(context, "已应用自定义字体", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "字体文件无效，请选择 .ttf 或 .otf 字体", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val importFptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = FptThemeCodec.importFpt(context, uri, prefs)
+                res.onSuccess { imported ->
+                    onUpdatePrefs { imported.prefs }
+                    Toast.makeText(context, "已导入 FinaSU 主题：${imported.themeName}", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "导入失败：${err.message ?: "无效的 .fpt 文件"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val exportFptLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = FptThemeCodec.exportFpt(context, uri, prefs, "MirageForge-FinaSU-Theme")
+                res.onSuccess {
+                    Toast.makeText(context, "已导出兼容 FinaSU 的 .fpt 主题包", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    Toast.makeText(context, "导出失败：${err.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     val isCoui = palette.isCoui
     val isMiuix = palette.isMiuix
     val isDark = palette.isDark
@@ -145,6 +238,8 @@ fun ThemeSettingsScreen(
     val showAmoled = prefs.themeMode == "dark" || (prefs.themeMode == "auto" && isDark)
     val paletteStyle = resolvePaletteStyle(prefs.paletteStyle)
     val colorSpec = if (prefs.colorSpec == "2021") ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025
+    val contrastLevel = resolveContrastLevel(prefs.colorContrast)
+    val hasAnyWp = prefs.hasAnyWallpaper()
 
     LazyColumn(
         overscrollEffect = rememberMirageOverscrollEffect(),
@@ -155,7 +250,7 @@ fun ThemeSettingsScreen(
             LargePageHeader(
                 title = "主题设置",
                 subtitle = when {
-                    isCoui -> "COUI 17 · FinaSU 光学玻璃与分段美学"
+                    isCoui -> "COUI 17 · FinaSU 完整视觉与主题引擎"
                     isMiuix -> "Miuix · HyperOS 配色与材质"
                     else -> "Material 3 Expressive 调色板引擎"
                 },
@@ -163,7 +258,7 @@ fun ThemeSettingsScreen(
             )
         }
 
-        // 1. Live Miniature Phone Mockup Preview (renders real computed palette, cards, and bottom bar)
+        // 1. Live Miniature Phone Mockup Preview
         item {
             Box(
                 modifier = Modifier
@@ -196,7 +291,7 @@ fun ThemeSettingsScreen(
             }
         }
 
-        // 2. Material Mode: Real 2-Arc Material You Seed Color Swatches directly below phone mockup
+        // 2. Material Mode: Seed Color Swatches
         if (!isMiuix && !isCoui) {
             item { GroupCategoryLabel("强调色种子 (Seed Color)") }
             item {
@@ -206,6 +301,7 @@ fun ThemeSettingsScreen(
                     isAmoled = isAmoled,
                     paletteStyle = paletteStyle,
                     colorSpec = colorSpec,
+                    contrastLevel = contrastLevel,
                     onUpdatePrefs = onUpdatePrefs
                 )
             }
@@ -218,7 +314,7 @@ fun ThemeSettingsScreen(
             }
         }
 
-        // 3. Appearance Mode (System / Light / Dark) + Auto-hiding AMOLED Pure Black
+        // 3. Appearance Mode (System / Light / Dark) + AMOLED Pure Black
         item { GroupCategoryLabel("外观模式") }
         item {
             MirageGroupCard {
@@ -243,14 +339,14 @@ fun ThemeSettingsScreen(
             }
         }
 
-        // 4. Color Engine Section — completely tailored per UI Style!
+        // 4. Color Engine Section (Monet / Seed Color / PaletteStyle / ColorSpec / ColorContrast)
         if (isCoui || isMiuix) {
             item { GroupCategoryLabel(if (isCoui) "COUI Monet 动态配色" else "Miuix Monet 动态配色") }
             item {
                 MirageGroupCard {
                     PreferenceSwitchRow(
                         title = "启用 Monet 动态配色",
-                        subtitle = if (isCoui) "关闭时使用 COUI 17 原生预设色调；开启后解锁种子色与调色板引擎" else "关闭时保持 HyperOS 纯净中性灰；开启后解锁种子色、调色板风格与色彩规范",
+                        subtitle = if (isCoui) "关闭时使用 COUI 17 原生预设色调；开启后解锁 12 色种子、调色板算法与对比度" else "关闭时保持 HyperOS 纯净中性灰；开启后解锁种子色、调色板风格与对比度",
                         checked = prefs.dynamicColor,
                         onCheckedChange = { v -> onUpdatePrefs { it.copy(dynamicColor = v) } }
                     )
@@ -273,6 +369,7 @@ fun ThemeSettingsScreen(
                                     isAmoled = isAmoled,
                                     paletteStyle = paletteStyle,
                                     colorSpec = colorSpec,
+                                    contrastLevel = contrastLevel,
                                     onUpdatePrefs = onUpdatePrefs
                                 )
                                 AnimatedVisibility(visible = prefs.accentColor == "custom") {
@@ -286,8 +383,7 @@ fun ThemeSettingsScreen(
                 }
             }
         } else {
-            // Material flow: PaletteStyle + ColorSpec always directly accessible
-            item { GroupCategoryLabel("Material 调色板算法与规范") }
+            item { GroupCategoryLabel("Material 调色板算法、规范与对比度") }
             item {
                 MirageGroupCard {
                     PaletteAndSpecControls(prefs = prefs, onUpdatePrefs = onUpdatePrefs)
@@ -295,7 +391,7 @@ fun ThemeSettingsScreen(
             }
         }
 
-        // 5. Style-Exclusive Visuals & Bottom Bar (strictly hides the other style's exclusive controls!)
+        // 5. Style-Exclusive Visuals & Bottom Bar
         item {
             GroupCategoryLabel(
                 when {
@@ -356,11 +452,25 @@ fun ThemeSettingsScreen(
                         onCheckedChange = { v -> onUpdatePrefs { it.copy(liquidGlassEnabled = v) } }
                     )
                 }
+                GroupDivider()
+                PreferenceSwitchRow(
+                    title = "Prism 2.0 AGSL 棱镜切边与触点光波",
+                    subtitle = "Android 13+ 实时色散切边与触点涟漪，低版本自动降级渐变描边",
+                    checked = prefs.prismShaderEnabled,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(prismShaderEnabled = v) } }
+                )
+                GroupDivider()
+                PreferenceSwitchRow(
+                    title = "陀螺仪空间微视差",
+                    subtitle = "30Hz 低通滤波随动壁纸景深与玻璃高光，息屏自动休眠零待机功耗",
+                    checked = prefs.prismParallaxEnabled,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(prismParallaxEnabled = v) } }
+                )
             }
         }
 
-        // 5.5 Custom Wallpaper & Layering (borrowed from FinaSU WallpaperCoui)
-        item { GroupCategoryLabel("自定义壁纸与背景层次") }
+        // 5.5 Custom Wallpaper, Multi-Page Backgrounds & Layering (100% aligned with FinaSU WallpaperCoui)
+        item { GroupCategoryLabel("自定义壁纸与多页面背景") }
         item {
             MirageGroupCard {
                 PreferenceSwitchRow(
@@ -374,20 +484,92 @@ fun ThemeSettingsScreen(
                     Column {
                         GroupDivider()
                         PreferenceRow(
-                            title = if (prefs.wallpaperPath.isNotBlank()) "更换壁纸图片" else "选择壁纸图片",
+                            title = if (prefs.wallpaperPath.isNotBlank()) "更换全局默认壁纸" else "选择全局默认壁纸",
                             subtitle = if (prefs.wallpaperPath.isNotBlank()) "已应用本地壁纸" else "从相册或文件管理器选取图片",
                             icon = Icons.Rounded.Image,
-                            onClick = { pickWallpaperLauncher.launch("image/*") }
+                            onClick = {
+                                pendingWallpaperSlot = "main"
+                                pickWallpaperLauncher.launch("image/*")
+                            }
                         )
-                        if (prefs.wallpaperPath.isNotBlank()) {
+                        GroupDivider()
+                        PreferenceSwitchRow(
+                            title = "多页面独立壁纸",
+                            subtitle = "为概览、应用、模板、设置四个主页面分别指定独立背景图",
+                            checked = prefs.multiWallpaperEnabled,
+                            onCheckedChange = { v -> onUpdatePrefs { it.copy(multiWallpaperEnabled = v) } }
+                        )
+                        AnimatedVisibility(visible = prefs.multiWallpaperEnabled) {
+                            Column {
+                                GroupDivider()
+                                PreferenceRow(
+                                    title = "概览页独立壁纸",
+                                    subtitle = if (prefs.wallpaperHomePath.isNotBlank()) "已设置独立壁纸（点击更换）" else "未设置（回退全局壁纸）",
+                                    showChevron = true,
+                                    onClick = {
+                                        pendingWallpaperSlot = "home"
+                                        pickWallpaperLauncher.launch("image/*")
+                                    }
+                                )
+                                GroupDivider()
+                                PreferenceRow(
+                                    title = "应用页独立壁纸",
+                                    subtitle = if (prefs.wallpaperAppsPath.isNotBlank()) "已设置独立壁纸（点击更换）" else "未设置（回退全局壁纸）",
+                                    showChevron = true,
+                                    onClick = {
+                                        pendingWallpaperSlot = "apps"
+                                        pickWallpaperLauncher.launch("image/*")
+                                    }
+                                )
+                                GroupDivider()
+                                PreferenceRow(
+                                    title = "模板页独立壁纸",
+                                    subtitle = if (prefs.wallpaperTemplatesPath.isNotBlank()) "已设置独立壁纸（点击更换）" else "未设置（回退全局壁纸）",
+                                    showChevron = true,
+                                    onClick = {
+                                        pendingWallpaperSlot = "templates"
+                                        pickWallpaperLauncher.launch("image/*")
+                                    }
+                                )
+                                GroupDivider()
+                                PreferenceRow(
+                                    title = "设置页独立壁纸",
+                                    subtitle = if (prefs.wallpaperSettingsPath.isNotBlank()) "已设置独立壁纸（点击更换）" else "未设置（回退全局壁纸）",
+                                    showChevron = true,
+                                    onClick = {
+                                        pendingWallpaperSlot = "settings"
+                                        pickWallpaperLauncher.launch("image/*")
+                                    }
+                                )
+                            }
+                        }
+
+                        if (hasAnyWp) {
                             GroupDivider()
-                            PreferenceRow(
-                                title = "清除自定义壁纸",
-                                subtitle = "移除当前背景图并恢复纯色画布",
-                                icon = Icons.Rounded.Delete,
-                                onClick = {
-                                    runCatching { File(prefs.wallpaperPath).delete() }
-                                    onUpdatePrefs { it.copy(wallpaperEnabled = false, wallpaperPath = "") }
+                            PreferenceSwitchRow(
+                                title = "自动从壁纸提取强调色",
+                                subtitle = "开启或更换壁纸时自动采样主色调并生成 Monet 配色",
+                                icon = Icons.Rounded.Colorize,
+                                checked = prefs.wallpaperAutoColor,
+                                onCheckedChange = { v ->
+                                    onUpdatePrefs { it.copy(wallpaperAutoColor = v) }
+                                    val srcPath = prefs.wallpaperPath.ifBlank { prefs.wallpaperHomePath }
+                                    if (v && srcPath.isNotBlank()) {
+                                        scope.launch {
+                                            val hsl = withContext(Dispatchers.IO) { extractDominantHsl(srcPath) }
+                                            if (hsl != null) {
+                                                onUpdatePrefs {
+                                                    it.copy(
+                                                        dynamicColor = true,
+                                                        accentColor = "custom",
+                                                        customHue = hsl[0],
+                                                        customSaturation = hsl[1].coerceIn(0.35f, 0.95f),
+                                                        customLightness = hsl[2].coerceIn(0.42f, 0.65f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             )
                             GroupDivider()
@@ -453,32 +635,179 @@ fun ThemeSettingsScreen(
                                 onValueChange = { v -> onUpdatePrefs { it.copy(wallpaperCardOpacity = v) } }
                             )
                             GroupDivider()
+                            PreferenceSwitchRow(
+                                title = "壁纸浅色高对比文字",
+                                subtitle = "浅色模式下使用深色或动漫壁纸时，强制显示 FinaSU 风格通透白字",
+                                icon = Icons.Rounded.TextFormat,
+                                checked = prefs.wallpaperLightText,
+                                onCheckedChange = { v -> onUpdatePrefs { it.copy(wallpaperLightText = v) } }
+                            )
+                            GroupDivider()
                             PreferenceRow(
-                                title = "从壁纸提取主题强调色",
-                                subtitle = "自动采样当前壁纸主色调并应用到全局 Monet 种子",
-                                icon = Icons.Rounded.Colorize,
+                                title = "清除全部自定义壁纸",
+                                subtitle = "移除全局及各页面背景图并恢复纯色画布",
+                                icon = Icons.Rounded.Delete,
                                 onClick = {
-                                    scope.launch {
-                                        val hsl = withContext(Dispatchers.IO) {
-                                            extractDominantHsl(prefs.wallpaperPath)
-                                        }
-                                        if (hsl != null) {
-                                            onUpdatePrefs {
-                                                it.copy(
-                                                    dynamicColor = true,
-                                                    accentColor = "custom",
-                                                    customHue = hsl[0],
-                                                    customSaturation = hsl[1].coerceIn(0.35f, 0.95f),
-                                                    customLightness = hsl[2].coerceIn(0.42f, 0.65f)
-                                                )
-                                            }
-                                        }
+                                    listOf(
+                                        prefs.wallpaperPath,
+                                        prefs.wallpaperHomePath,
+                                        prefs.wallpaperAppsPath,
+                                        prefs.wallpaperTemplatesPath,
+                                        prefs.wallpaperSettingsPath
+                                    ).filter { it.isNotBlank() }.forEach { p -> runCatching { File(p).delete() } }
+                                    onUpdatePrefs {
+                                        it.copy(
+                                            wallpaperEnabled = false,
+                                            wallpaperPath = "",
+                                            multiWallpaperEnabled = false,
+                                            wallpaperHomePath = "",
+                                            wallpaperAppsPath = "",
+                                            wallpaperTemplatesPath = "",
+                                            wallpaperSettingsPath = ""
+                                        )
                                     }
                                 }
                             )
                         }
                     }
                 }
+            }
+        }
+
+        // 5.7 Custom Font (.ttf / .otf — borrowed from FinaSU FontConfig)
+        item { GroupCategoryLabel("自定义应用字体") }
+        item {
+            MirageGroupCard {
+                PreferenceRow(
+                    title = if (prefs.customFontPath.isNotBlank()) "更换自定义字体 (.ttf / .otf)" else "选择自定义字体 (.ttf / .otf)",
+                    subtitle = if (prefs.customFontPath.isNotBlank()) {
+                        "当前已加载：${File(prefs.customFontPath).name}"
+                    } else {
+                        "默认跟随系统字体，支持导入本地 TTF / OTF 字体并随 .fpt 主题包导出"
+                    },
+                    icon = Icons.Rounded.FontDownload,
+                    showChevron = true,
+                    onClick = { pickFontLauncher.launch(arrayOf("*/*")) }
+                )
+                if (prefs.customFontPath.isNotBlank()) {
+                    GroupDivider()
+                    PreferenceRow(
+                        title = "恢复系统默认字体",
+                        subtitle = "清除当前自定义字体文件",
+                        icon = Icons.Rounded.Delete,
+                        onClick = {
+                            runCatching { File(prefs.customFontPath).delete() }
+                            onUpdatePrefs { it.copy(customFontPath = "") }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 5.8 FinaSU .fpt Theme Package Compatibility & Presets
+        item { GroupCategoryLabel("FinaSU 主题包 (.fpt) 与快捷方案") }
+        item {
+            MirageGroupCard {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "一键视觉方案",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "preset_glass") {
+                            FilterChip(
+                                selected = prefs.uiStyle == "coui" && prefs.wallpaperCardOpacity <= 0.25f,
+                                onClick = {
+                                    onUpdatePrefs {
+                                        it.copy(
+                                            uiStyle = "coui",
+                                            floatingDock = true,
+                                            liquidGlassEnabled = true,
+                                            prismShaderEnabled = true,
+                                            prismParallaxEnabled = true,
+                                            wallpaperBlur = 4f,
+                                            wallpaperDim = 0.22f,
+                                            wallpaperCardOpacity = 0.16f,
+                                            wallpaperLightText = it.wallpaperEnabled
+                                        )
+                                    }
+                                },
+                                label = { Text("FinaSU 通透玻璃", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                        item(key = "preset_cyber") {
+                            FilterChip(
+                                selected = prefs.themeMode == "dark" && prefs.accentColor == "violet",
+                                onClick = {
+                                    onUpdatePrefs {
+                                        it.copy(
+                                            uiStyle = "coui",
+                                            themeMode = "dark",
+                                            dynamicColor = true,
+                                            accentColor = "violet",
+                                            paletteStyle = "vibrant",
+                                            wallpaperCardOpacity = 0.20f
+                                        )
+                                    }
+                                },
+                                label = { Text("暗夜赛博紫", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                        item(key = "preset_sakura") {
+                            FilterChip(
+                                selected = prefs.accentColor == "sakura",
+                                onClick = {
+                                    onUpdatePrefs {
+                                        it.copy(
+                                            uiStyle = "coui",
+                                            dynamicColor = true,
+                                            accentColor = "sakura",
+                                            paletteStyle = "expressive",
+                                            wallpaperBlur = 6f,
+                                            wallpaperCardOpacity = 0.22f
+                                        )
+                                    }
+                                },
+                                label = { Text("樱花微醺", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                        item(key = "preset_amoled") {
+                            FilterChip(
+                                selected = prefs.amoledPureBlack && prefs.themeMode == "dark",
+                                onClick = {
+                                    onUpdatePrefs {
+                                        it.copy(
+                                            themeMode = "dark",
+                                            amoledPureBlack = true,
+                                            wallpaperEnabled = false
+                                        )
+                                    }
+                                },
+                                label = { Text("AMOLED 纯黑", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
+                }
+                GroupDivider()
+                PreferenceRow(
+                    title = "导入 FinaSU 主题包 (.fpt)",
+                    subtitle = "100% 兼容 FinaSU 加密 .fpt、.zip 与 .json（含多页壁纸、字体与全部配色）",
+                    icon = Icons.Rounded.FileUpload,
+                    showChevron = true,
+                    onClick = { importFptLauncher.launch(arrayOf("*/*")) }
+                )
+                GroupDivider()
+                PreferenceRow(
+                    title = "导出当前主题为 .fpt",
+                    subtitle = "打包当前配色、对比度、首页布局、多页壁纸与字体为通用 .fpt 文件",
+                    icon = Icons.Rounded.FileDownload,
+                    showChevron = true,
+                    onClick = { exportFptLauncher.launch("MirageForge-Theme.fpt") }
+                )
             }
         }
 
@@ -504,10 +833,33 @@ fun ThemeSettingsScreen(
             }
         }
 
-        // 7. Home Display Privacy & Reset (borrowed from FinaSU HomeDisplaySettings & WallpaperCoui)
-        item { GroupCategoryLabel("概览显示与重置") }
+        // 7. Home Display Layout, Privacy & Reset (borrowed from FinaSU HomeDisplaySettings)
+        item { GroupCategoryLabel("首页布局定制与重置") }
         item {
             MirageGroupCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("首页架构风格", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+                    SegmentedOptionRow(
+                        options = listOf("studio" to "幻境工作台", "list" to "FinaSU 监控流", "grid" to "大字驾驶舱"),
+                        selectedKey = prefs.statsLayout,
+                        onSelect = { layout: String -> onUpdatePrefs { it.copy(statsLayout = layout) } }
+                    )
+                }
+                GroupDivider()
+                PreferenceSwitchRow(
+                    title = "显示首页实时系统监控",
+                    subtitle = "在概览页展示 CPU 温度、内存占用、各核集群频率与电量进度条",
+                    checked = prefs.showSystemMonitor,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(showSystemMonitor = v) } }
+                )
+                GroupDivider()
+                PreferenceSwitchRow(
+                    title = "隐藏首页状态卡运行模式标签",
+                    subtitle = "隐藏顶部状态卡底部的 UDS RPC / PID 徽章，界面更简洁",
+                    checked = prefs.hideHeroBadge,
+                    onCheckedChange = { v -> onUpdatePrefs { it.copy(hideHeroBadge = v) } }
+                )
+                GroupDivider()
                 PreferenceSwitchRow(
                     title = "首页敏感信息脱敏",
                     subtitle = "隐藏内核版本与 Root / Zygisk 环境详情，方便安全截图分享",
@@ -517,13 +869,18 @@ fun ThemeSettingsScreen(
                 )
                 GroupDivider()
                 PreferenceRow(
-                    title = "恢复默认外观与壁纸设置",
-                    subtitle = "重置界面流派、配色种子、动效与壁纸参数为默认值",
+                    title = "恢复默认外观、壁纸与字体设置",
+                    subtitle = "重置界面流派、配色种子、首页布局、动效、壁纸与字体为默认值",
                     icon = Icons.Rounded.RestartAlt,
                     onClick = {
-                        if (prefs.wallpaperPath.isNotBlank()) {
-                            runCatching { File(prefs.wallpaperPath).delete() }
-                        }
+                        listOf(
+                            prefs.wallpaperPath,
+                            prefs.wallpaperHomePath,
+                            prefs.wallpaperAppsPath,
+                            prefs.wallpaperTemplatesPath,
+                            prefs.wallpaperSettingsPath,
+                            prefs.customFontPath
+                        ).filter { it.isNotBlank() }.forEach { p -> runCatching { File(p).delete() } }
                         onUpdatePrefs {
                             UiPreferences(
                                 language = it.language,
@@ -572,7 +929,6 @@ private fun MiragePhonePreviewCard(
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
-                // Mini Hero Card
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -589,7 +945,6 @@ private fun MiragePhonePreviewCard(
                         color = if (isMiuix || isCoui) palette.heroGreenFg else palette.onAccentContainer
                     )
                 }
-                // Mini Info Card
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -624,7 +979,6 @@ private fun MiragePhonePreviewCard(
                 Spacer(modifier = Modifier.height(if (floatingDock) 26.dp else 24.dp))
             }
 
-            // Mini Bottom Bar (Floating Pill vs Classic Docked Bar)
             if (floatingDock) {
                 Box(
                     modifier = Modifier
@@ -686,6 +1040,7 @@ private fun SeedColorSwatchStrip(
     isAmoled: Boolean,
     paletteStyle: PaletteStyle,
     colorSpec: ColorSpec.SpecVersion,
+    contrastLevel: Double,
     onUpdatePrefs: ((UiPreferences) -> UiPreferences) -> Unit
 ) {
     LazyRow(
@@ -703,6 +1058,7 @@ private fun SeedColorSwatchStrip(
                     isAmoled = isAmoled,
                     paletteStyle = paletteStyle,
                     colorSpec = colorSpec,
+                    contrastLevel = contrastLevel,
                     isWallpaper = true,
                     onClick = { onUpdatePrefs { it.copy(accentColor = "wallpaper") } }
                 )
@@ -719,6 +1075,7 @@ private fun SeedColorSwatchStrip(
                 isAmoled = isAmoled,
                 paletteStyle = paletteStyle,
                 colorSpec = colorSpec,
+                contrastLevel = contrastLevel,
                 onClick = { onUpdatePrefs { it.copy(accentColor = spec.key) } }
             )
         }
@@ -772,6 +1129,7 @@ private fun SeedColorSwatchCard(
     isAmoled: Boolean,
     paletteStyle: PaletteStyle,
     colorSpec: ColorSpec.SpecVersion,
+    contrastLevel: Double,
     isWallpaper: Boolean = false,
     onClick: () -> Unit
 ) {
@@ -782,7 +1140,8 @@ private fun SeedColorSwatchCard(
         isDark = isDark,
         isAmoled = isAmoled,
         paletteStyle = paletteStyle,
-        colorSpec = colorSpec
+        colorSpec = colorSpec,
+        contrastLevel = contrastLevel
     )
     val scale by animateFloatAsState(targetValue = if (isSelected) 1.08f else 1.0f, label = "swatchScale")
 
@@ -945,6 +1304,18 @@ private fun PaletteAndSpecControls(
             ),
             selectedKey = prefs.colorSpec,
             onSelect = { spec: String -> onUpdatePrefs { it.copy(colorSpec = spec) } }
+        )
+
+        Spacer(modifier = Modifier.height(2.dp))
+        Text("色彩对比度 (Color Contrast)", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+        SegmentedOptionRow(
+            options = listOf(
+                "standard" to "标准",
+                "medium" to "中等",
+                "high" to "高对比"
+            ),
+            selectedKey = prefs.colorContrast,
+            onSelect = { c: String -> onUpdatePrefs { it.copy(colorContrast = c) } }
         )
     }
 }

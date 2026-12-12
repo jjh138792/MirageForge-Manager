@@ -1,6 +1,7 @@
 package com.mirageforge.manager.ui.theme
 
 import android.app.Activity
+import android.graphics.Typeface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowInsetsControllerCompat
 import com.itos.coui.effect.LocalCouiContourGlowEnabled
 import com.itos.coui.menu.ProvideCouiMenuBackdrop
@@ -34,12 +36,15 @@ import com.mirageforge.manager.ui.coui.CouiShapes
 import com.mirageforge.manager.ui.coui.LocalCouiCapabilities
 import com.mirageforge.manager.ui.coui.mirageCouiColorScheme
 import com.mirageforge.manager.ui.coui.nativeCouiColorScheme
+import com.mirageforge.manager.ui.prism.LocalPrismTilt
+import com.mirageforge.manager.ui.prism.rememberPrismTiltState
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
 import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
+import java.io.File
 import kotlin.math.abs
 
 val LocalColorMode = staticCompositionLocalOf { 0 }
@@ -63,10 +68,17 @@ data class MiragePalette(
     val isCoui: Boolean,
     val isMiuix: Boolean,
     val liquidGlassEnabled: Boolean,
+    val prismShaderEnabled: Boolean,
+    val prismParallaxEnabled: Boolean,
     val blurEnabled: Boolean,
     val hapticEnabled: Boolean,
     val wallpaperEnabled: Boolean,
     val wallpaperPath: String,
+    val multiWallpaperEnabled: Boolean,
+    val wallpaperHomePath: String,
+    val wallpaperAppsPath: String,
+    val wallpaperTemplatesPath: String,
+    val wallpaperSettingsPath: String,
     val wallpaperBlur: Float,
     val wallpaperDim: Float,
     val wallpaperCardOpacity: Float,
@@ -93,7 +105,33 @@ data class MiragePalette(
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color
-)
+) {
+    val hasAnyWallpaper: Boolean
+        get() = wallpaperEnabled && (
+            wallpaperPath.isNotBlank() ||
+                (multiWallpaperEnabled && (
+                    wallpaperHomePath.isNotBlank() ||
+                        wallpaperAppsPath.isNotBlank() ||
+                        wallpaperTemplatesPath.isNotBlank() ||
+                        wallpaperSettingsPath.isNotBlank()
+                    ))
+            )
+
+    fun activeWallpaperFor(pageKey: String): String {
+        if (!wallpaperEnabled) return ""
+        if (multiWallpaperEnabled) {
+            val pagePath = when (pageKey) {
+                "home" -> wallpaperHomePath
+                "apps" -> wallpaperAppsPath
+                "templates" -> wallpaperTemplatesPath
+                "settings" -> wallpaperSettingsPath
+                else -> ""
+            }
+            if (pagePath.isNotBlank()) return pagePath
+        }
+        return wallpaperPath
+    }
+}
 
 data class AccentSpec(
     val key: String,
@@ -105,13 +143,17 @@ data class AccentSpec(
 
 val MirageAccents = listOf(
     AccentSpec("blue", "海蔚蓝", Color(0xFF4D94FF), Color(0xFF3482FF), Color(0xFF06B6D4)),
-    AccentSpec("violet", "幻紫", Color(0xFF9D7BFF), Color(0xFF6750A4), Color(0xFF38BDF8)),
-    AccentSpec("cyan", "青曜", Color(0xFF22D3EE), Color(0xFF0284C7), Color(0xFF818CF8)),
-    AccentSpec("emerald", "翡翠", Color(0xFF34D399), Color(0xFF059669), Color(0xFF14B8A6)),
-    AccentSpec("rose", "绯红", Color(0xFFFB7185), Color(0xFFE11D48), Color(0xFFA78BFA)),
-    AccentSpec("amber", "琥珀", Color(0xFFFBBF24), Color(0xFFD97706), Color(0xFFF472B6)),
-    AccentSpec("sakura", "樱粉", Color(0xFFF472B6), Color(0xFFDB2777), Color(0xFFC084FC)),
-    AccentSpec("indigo", "星靛", Color(0xFF818CF8), Color(0xFF4F46E5), Color(0xFF38BDF8))
+    AccentSpec("indigo", "星靛", Color(0xFF818CF8), Color(0xFF4355B9), Color(0xFF38BDF8)),
+    AccentSpec("violet", "幻紫", Color(0xFF9D7BFF), Color(0xFF6F43C0), Color(0xFF38BDF8)),
+    AccentSpec("cyan", "青曜", Color(0xFF22D3EE), Color(0xFF006876), Color(0xFF818CF8)),
+    AccentSpec("teal", "碧青", Color(0xFF2DD4BF), Color(0xFF006A60), Color(0xFF38BDF8)),
+    AccentSpec("emerald", "翡翠", Color(0xFF34D399), Color(0xFF006E1A), Color(0xFF14B8A6)),
+    AccentSpec("amber", "琥珀", Color(0xFFFBBF24), Color(0xFF785900), Color(0xFFF472B6)),
+    AccentSpec("orange", "暖橙", Color(0xFFFB923C), Color(0xFF8B5000), Color(0xFFF59E0B)),
+    AccentSpec("rose", "绯红", Color(0xFFFB7185), Color(0xFFBC004B), Color(0xFFA78BFA)),
+    AccentSpec("sakura", "樱粉", Color(0xFFF472B6), Color(0xFF9B404F), Color(0xFFC084FC)),
+    AccentSpec("brown", "焦糖棕", Color(0xFFD6A27E), Color(0xFF9A4522), Color(0xFFF59E0B)),
+    AccentSpec("ink_wash", "水墨灰", Color(0xFFA1A1AA), Color(0xFF424242), Color(0xFF71717A))
 )
 
 fun hslToColor(h: Float, s: Float, l: Float): Color {
@@ -138,13 +180,20 @@ val LocalMiragePalette = staticCompositionLocalOf {
         isCoui = true,
         isMiuix = false,
         liquidGlassEnabled = true,
+        prismShaderEnabled = true,
+        prismParallaxEnabled = true,
         blurEnabled = true,
         hapticEnabled = true,
         wallpaperEnabled = false,
         wallpaperPath = "",
-        wallpaperBlur = 14f,
-        wallpaperDim = 0.42f,
-        wallpaperCardOpacity = 0.84f,
+        multiWallpaperEnabled = false,
+        wallpaperHomePath = "",
+        wallpaperAppsPath = "",
+        wallpaperTemplatesPath = "",
+        wallpaperSettingsPath = "",
+        wallpaperBlur = 4f,
+        wallpaperDim = 0.22f,
+        wallpaperCardOpacity = 0.22f,
         wallpaperOpacity = 1.0f,
         motionPreset = "smooth",
         motionDamping = 0.76f,
@@ -201,6 +250,21 @@ fun MirageTheme(
     val isMiuix = prefs.uiStyle == "miuix"
     val paletteStyle = resolvePaletteStyle(prefs.paletteStyle)
     val colorSpec = if (prefs.colorSpec == "2021") ColorSpec.SpecVersion.SPEC_2021 else ColorSpec.SpecVersion.SPEC_2025
+    val contrastLevel = resolveContrastLevel(prefs.colorContrast)
+    val hasActiveWallpaper = prefs.wallpaperEnabled && prefs.hasAnyWallpaper()
+    val prismTiltState = rememberPrismTiltState(enabled = prefs.prismParallaxEnabled && prefs.liquidGlassEnabled)
+
+    val customFontFamily = remember(prefs.customFontPath) {
+        if (prefs.customFontPath.isBlank()) {
+            FontFamily.Default
+        } else {
+            runCatching {
+                val f = File(prefs.customFontPath)
+                if (f.isFile && f.length() > 0L) FontFamily(Typeface.createFromFile(f)) else FontFamily.Default
+            }.getOrDefault(FontFamily.Default)
+        }
+    }
+    val resolvedTypography = remember(customFontFamily) { getTypography(customFontFamily) }
 
     val seedColor: Color = when {
         prefs.accentColor == "wallpaper" -> Color.Unspecified
@@ -226,7 +290,8 @@ fun MirageTheme(
         isDark = isDark,
         isAmoled = amoled,
         paletteStyle = paletteStyle,
-        colorSpec = colorSpec
+        colorSpec = colorSpec,
+        contrastLevel = contrastLevel
     ).animateAsState()
 
     val couiUseCustomAccent = prefs.dynamicColor || prefs.accentColor != "blue"
@@ -291,7 +356,7 @@ fun MirageTheme(
         MaterialExpressiveTheme(
             colorScheme = pageScheme,
             motionScheme = MotionScheme.expressive(),
-            typography = Typography,
+            typography = resolvedTypography,
             shapes = if (isCoui) CouiShapes else androidx.compose.material3.MaterialTheme.shapes
         ) {
             val couiPreset = if (isDark) CouiPresets.Dark else CouiPresets.Light
@@ -305,10 +370,17 @@ fun MirageTheme(
                 isCoui = isCoui,
                 isMiuix = isMiuix,
                 liquidGlassEnabled = prefs.liquidGlassEnabled,
+                prismShaderEnabled = prefs.prismShaderEnabled,
+                prismParallaxEnabled = prefs.prismParallaxEnabled,
                 blurEnabled = prefs.blurEnabled,
                 hapticEnabled = prefs.hapticEnabled,
                 wallpaperEnabled = prefs.wallpaperEnabled,
                 wallpaperPath = prefs.wallpaperPath,
+                multiWallpaperEnabled = prefs.multiWallpaperEnabled,
+                wallpaperHomePath = prefs.wallpaperHomePath,
+                wallpaperAppsPath = prefs.wallpaperAppsPath,
+                wallpaperTemplatesPath = prefs.wallpaperTemplatesPath,
+                wallpaperSettingsPath = prefs.wallpaperSettingsPath,
                 wallpaperBlur = prefs.wallpaperBlur,
                 wallpaperDim = if (prefs.wallpaperDualDim) (if (isDark) prefs.wallpaperNightDim else prefs.wallpaperDayDim) else prefs.wallpaperDim,
                 wallpaperCardOpacity = prefs.wallpaperCardOpacity,
@@ -337,7 +409,7 @@ fun MirageTheme(
                         }
                         else -> m3Scheme.surfaceContainerLowest
                     }
-                    if (prefs.wallpaperEnabled && prefs.wallpaperPath.isNotBlank()) {
+                    if (hasActiveWallpaper) {
                         base.copy(alpha = prefs.wallpaperCardOpacity.coerceIn(0f, 1f))
                     } else {
                         base
@@ -391,16 +463,19 @@ fun MirageTheme(
                 amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
                 crimson = if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
                 textPrimary = when {
+                    hasActiveWallpaper && prefs.wallpaperLightText -> Color(0xFFF8FAFC)
                     isCoui -> pageScheme.onSurface
                     isMiuix -> miuixScheme.onBackground
                     else -> m3Scheme.onBackground
                 },
                 textSecondary = when {
+                    hasActiveWallpaper && prefs.wallpaperLightText -> Color(0xFFE2E8F0)
                     isCoui -> pageScheme.onSurfaceVariant
                     isMiuix -> miuixScheme.onSurfaceVariantSummary
                     else -> m3Scheme.onSurfaceVariant
                 },
                 textMuted = when {
+                    hasActiveWallpaper && prefs.wallpaperLightText -> Color(0xFFCBD5E1)
                     isCoui -> pageScheme.onSurfaceVariant
                     isMiuix -> miuixScheme.onSurfaceVariantSummary
                     else -> m3Scheme.onSurfaceVariant
@@ -413,7 +488,8 @@ fun MirageTheme(
                 LocalEnableFloatingBottomBar provides prefs.floatingDock,
                 LocalEnableFloatingBottomBarBlur provides prefs.liquidGlassEnabled,
                 LocalContentColor provides bridgedPalette.textPrimary,
-                LocalMiragePalette provides bridgedPalette
+                LocalMiragePalette provides bridgedPalette,
+                LocalPrismTilt provides prismTiltState
             ) {
                 if (isCoui) {
                     val couiCapabilities = remember(context) { CouiCapabilities.from(context) }

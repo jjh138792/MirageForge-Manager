@@ -236,7 +236,7 @@ fun CouiTopBarCircleButton(
     content: @Composable () -> Unit,
 ) {
     val palette = LocalMiragePalette.current
-    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+    val hasWallpaper = palette.hasAnyWallpaper
     val wpAlpha = if (hasWallpaper) palette.wallpaperCardOpacity.coerceIn(0.14f, 0.92f) else 1f
 
     if (Build.VERSION.SDK_INT >= 34 && backdrop != null && LocalCouiCapabilities.current.topBarButtons) {
@@ -465,7 +465,7 @@ private fun CouiFloatingCapsule(
     val dark = CouiTheme.isDark
     val density = LocalDensity.current
     val palette = LocalMiragePalette.current
-    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+    val hasWallpaper = palette.hasAnyWallpaper
     val wpOpacity = if (hasWallpaper) palette.wallpaperCardOpacity.coerceIn(0.14f, 1f) else 1f
     val style = CouiNavigationBarDefaults.transparentActionStyle(dark)
     val base = style.material
@@ -593,7 +593,7 @@ private fun CouiStaticCapsule(
                 BarHorizontalPadding * 2
             ).coerceAtMost(maxWidth)
         val palette = LocalMiragePalette.current
-        val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+        val hasWallpaper = palette.hasAnyWallpaper
         val barColor = if (hasWallpaper) {
             CouiTheme.colorScheme.card.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.16f, 0.94f))
         } else {
@@ -773,7 +773,7 @@ fun MirageCouiActionButton(
         }
     }
     val palette = LocalMiragePalette.current
-    val hasWallpaper = palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()
+    val hasWallpaper = palette.hasAnyWallpaper
     val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     val rawSurface = if (enabled) colors.surface else colors.disabledSurface
     val surface = if (hasWallpaper && style != CouiButtonStyle.Primary) {
@@ -1071,7 +1071,7 @@ fun MirageSearchBar(
     }
     val surfaceColor = if (palette.isCoui) {
         val base = CouiPageDefaults.themeColors(CouiTheme.isDark).card
-        if (palette.wallpaperEnabled && palette.wallpaperPath.isNotBlank()) {
+        if (palette.hasAnyWallpaper) {
             base.copy(alpha = palette.wallpaperCardOpacity.coerceIn(0.10f, 1f))
         } else {
             base

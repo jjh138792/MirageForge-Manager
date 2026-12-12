@@ -38,6 +38,12 @@ fun ColorScheme.amoledBackground(amoled: Boolean): ColorScheme =
         surfaceContainerHighest = Color.Black,
     )
 
+fun resolveContrastLevel(key: String): Double = when (key.lowercase()) {
+    "medium" -> 0.5
+    "high" -> 1.0
+    else -> 0.0
+}
+
 @Composable
 fun rememberMirageColorScheme(
     seedColor: Color,
@@ -45,6 +51,7 @@ fun rememberMirageColorScheme(
     isAmoled: Boolean,
     paletteStyle: PaletteStyle,
     colorSpec: ColorSpec.SpecVersion,
+    contrastLevel: Double = 0.0,
 ): ColorScheme {
     val context = LocalContext.current
     val seed = if (seedColor == Color.Unspecified) {
@@ -57,6 +64,7 @@ fun rememberMirageColorScheme(
         isDark = isDark,
         isAmoled = isAmoled,
         style = paletteStyle,
+        contrastLevel = contrastLevel,
         specVersion = colorSpec.effectiveFor(paletteStyle),
     ).amoledBackground(isAmoled)
 }
