@@ -191,7 +191,7 @@ fun AppsScreen(
                 }.sortedWith(
                     compareByDescending<InstalledAppInfo> { routeMap[it.pkg]?.tplId?.isNotBlank() == true }
                         .thenByDescending { routeMap.containsKey(it.pkg) }
-                        .thenByDescending { runtimeMap[it.pkg]?.pids?.isNotEmpty() == true }
+                        .thenByDescending { (runtimeMap[it.pkg]?.pid ?: 0) > 0 }
                         .thenBy { it.isSystem }
                         .thenBy { it.label.lowercase() }
                 )

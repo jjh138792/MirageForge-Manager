@@ -450,7 +450,7 @@ fun TemplatesScreen(
             state.appRoutes.filterValues { it.tplId == sheetTpl.id }.keys.toList()
         }
         val labelMap = remember(state.installedApps) { state.installedApps.associate { it.pkg to it.label } }
-        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, skipPartiallyExpanded = true)
+        val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden, enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded))
 
         ModalBottomSheet(
             onDismissRequest = { previewTemplate = null },

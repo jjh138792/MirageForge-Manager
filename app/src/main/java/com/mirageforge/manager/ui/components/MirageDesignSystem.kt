@@ -1321,7 +1321,7 @@ fun MirageSliderRow(
             )
         } else {
             val sliderState = remember(valueRange) {
-                SliderState(value = clamped, valueRange = valueRange)
+                SliderState(value = clamped, trackRange = valueRange)
             }
             LaunchedEffect(clamped) {
                 if (kotlin.math.abs(sliderState.value - clamped) > 0.0001f) {
